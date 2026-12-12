@@ -1,0 +1,16 @@
+[package]
+name = "motionkit-studio"
+version = "0.1.0"
+edition = "2021"
+description = "MotionKit Studio animation editor"
+
+[lib]
+name = "motionkit_studio_lib"
+crate-type = ["lib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
