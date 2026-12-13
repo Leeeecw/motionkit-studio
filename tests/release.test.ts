@@ -55,6 +55,7 @@ async function launch(answer: string, write = async (request: WriteRequest) => r
     const args = payload as Record<string, unknown>
     switch (cmd) {
       case 'recovery_ids': return []
+      case 'updates_available': return false
       case 'plugin:dialog|message':
         prompts.push(args)
         return answer

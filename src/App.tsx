@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { Bone, DiamondPlus, Download, Keyboard, Layers3, Search, X } from 'lucide-react'
+import { Bone, DiamondPlus, Download, Layers3, Search, X } from 'lucide-react'
 import { ExportPanel, MissingPreset } from './export/ExportPanel'
 import { ArtPanel, type Artwork } from './art/ArtPanel'
 import { History } from './project/history'
 import { sample, type Pose } from './animation/pose'
 import { FileControls, isTextInput, useDocument } from './project/useDocument'
+import { UpdatePanel } from './update/UpdatePanel'
 import { type Project, type Snapshot, type Transform } from './project/model'
 import { Stage } from './stage/Stage'
 import { defaults, frameAt, type Preview } from './animation/playback'
@@ -50,30 +51,23 @@ function Parts({ snapshot, selected, select, children }: {
   </aside>
 }
 
-function Shortcuts() {
-  return <details className="shortcuts" onBlur={e => {
-    if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false
-  }} onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.open = false }}>
-    <summary title="조작 방법"><Keyboard />조작 방법</summary>
-    <div>
-      <p>새 프로젝트 · 열기 <kbd>Ctrl+N · Ctrl+O</kbd></p>
-      <p>저장 <kbd>Ctrl+S</kbd></p>
-      <p>그림 붙여넣기 <kbd>Ctrl+V</kbd></p>
-      <p>실행 취소 · 다시 실행 <kbd>Ctrl+Z · Ctrl+Y</kbd></p>
-      <p>그림 도구 닫기 <kbd>Esc</kbd></p>
-      <p>키 추가 선택 · 범위 <kbd>Ctrl · Shift</kbd></p>
-      <p>여러 키 이동 <kbd>선택 후 드래그</kbd></p>
-      <p>뼈 이동 · 회전 <kbd>뼈대 표시 켜기</kbd></p>
-      <p>다른 이름으로 저장 <kbd>Ctrl+Shift+S</kbd></p>
-      <p>재생 · 일시 정지 <kbd>Space</kbd></p>
-      <p>이전 · 다음 프레임 <kbd>← &nbsp; →</kbd></p>
-      <p>처음 · 끝으로 이동 <kbd>Home &nbsp; End</kbd></p>
-      <p>화면 이동 <kbd>드래그</kbd></p>
-      <p>확대 · 축소 <kbd>마우스 휠</kbd></p>
-      <p>화면 맞춤 <kbd>더블 클릭</kbd></p>
-    </div>
-  </details>
-}
+const shortcuts = <>
+  <p>새 프로젝트 · 열기 <kbd>Ctrl+N · Ctrl+O</kbd></p>
+  <p>저장 <kbd>Ctrl+S</kbd></p>
+  <p>그림 붙여넣기 <kbd>Ctrl+V</kbd></p>
+  <p>실행 취소 · 다시 실행 <kbd>Ctrl+Z · Ctrl+Y</kbd></p>
+  <p>그림 도구 닫기 <kbd>Esc</kbd></p>
+  <p>키 추가 선택 · 범위 <kbd>Ctrl · Shift</kbd></p>
+  <p>여러 키 이동 <kbd>선택 후 드래그</kbd></p>
+  <p>뼈 이동 · 회전 <kbd>뼈대 표시 켜기</kbd></p>
+  <p>다른 이름으로 저장 <kbd>Ctrl+Shift+S</kbd></p>
+  <p>재생 · 일시 정지 <kbd>Space</kbd></p>
+  <p>이전 · 다음 프레임 <kbd>← &nbsp; →</kbd></p>
+  <p>처음 · 끝으로 이동 <kbd>Home &nbsp; End</kbd></p>
+  <p>화면 이동 <kbd>드래그</kbd></p>
+  <p>확대 · 축소 <kbd>마우스 휠</kbd></p>
+  <p>화면 맞춤 <kbd>더블 클릭</kbd></p>
+</>
 
 export default function App() {
   const [exporting,setExporting] = useState(false)
@@ -375,7 +369,7 @@ export default function App() {
       <FileControls file={file} />
       <button className="export-open" title="내보내기 · PNG와 Spine ZIP" disabled={file.busy || !!pending || file.installing}
         onClick={() => { setPlay(null); setMissing(undefined); setExporting(true) }}><Download />내보내기</button>
-      <Shortcuts />
+      <UpdatePanel file={file}>{shortcuts}</UpdatePanel>
     </header>
     {exporting && <ExportPanel snapshot={snapshot} clipId={setup ? null : stageClip}
       frame={setup || !stageClip ? 0 : frame} close={() => setExporting(false)}
