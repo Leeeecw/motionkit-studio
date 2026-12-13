@@ -3,6 +3,7 @@ pub mod atlas;
 pub mod export;
 pub mod images;
 pub mod recovery;
+pub mod update;
 
 use archive::{invalid, Archive, Pictures};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -140,10 +141,36 @@ async fn recover_project(app: tauri::AppHandle, project_id: String) -> Result<Ve
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default()
         .manage(Mutex::new(Archive::default()))
-        .invoke_handler(tauri::generate_handler![read_project, read_legacy, write_project, recovery_ids, recover_project, images::image_dimensions])
-        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let lock = match app.path().app_local_data_dir() {
+                Ok(dir) => update::InstanceLock::open(&dir),
+                Err(e) => update::InstanceLock::unavailable(format!(
+                    "앱 데이터 경로를 확인할 수 없습니다: {e}"
+                )),
+            };
+            app.manage(lock);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            read_project,
+            read_legacy,
+            write_project,
+            recovery_ids,
+            recover_project,
+            images::image_dimensions,
+            update::updates_available,
+            update::begin_update,
+            update::cancel_update,
+        ])
+        .plugin(tauri_plugin_dialog::init());
+
+    if let Some(pubkey) = update::public_key() {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().pubkey(pubkey).build());
+    }
+
+    builder
         .run(tauri::generate_context!())
         .expect("MotionKit Studio를 시작할 수 없습니다.");
 }
