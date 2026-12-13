@@ -1,4 +1,5 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { loadImage } from '@napi-rs/canvas'
 import { invoke } from '@tauri-apps/api/core'
 import lumi from '../fixtures/lumi.motion.json'
 import { createProject, type Snapshot } from '../src/project/model'
@@ -7,6 +8,14 @@ import {
 } from '../src/project/storage'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
+
+beforeEach(() => {
+  vi.stubGlobal('createImageBitmap', async (blob: Blob) => {
+    await loadImage(Buffer.from(await blob.arrayBuffer()))
+    return { close() {} }
+  })
+})
+afterEach(() => vi.unstubAllGlobals())
 
 function sample(): Snapshot {
   return { project: createProject(), assets: new Map(), masks: new Map() }
@@ -121,6 +130,13 @@ it('imports Lumi without changing its JSON and keeps native clip lengths outside
   expect(snapshot.project.clips).toHaveLength(8)
   snapshot.project.clips[0].endFrame = 720
   expect(() => validate(snapshot)).not.toThrow()
+})
+
+it('refuses a legacy PNG containing just its signature before opening the document', async () => {
+  const legacy = structuredClone(lumi)
+  legacy.images.demo1 = 'data:image/png;base64,iVBORw0KGgo='
+  vi.mocked(invoke).mockResolvedValueOnce(JSON.stringify(legacy))
+  await expect(open('잘린 그림.motion.json').then(() => 'opened')).rejects.toThrow(/demo1/)
 })
 
 it('never switches documents after cancellation, failed save, or further edits during save', async () => {

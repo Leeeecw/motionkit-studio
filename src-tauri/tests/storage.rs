@@ -121,10 +121,58 @@ fn changed_only_transfer_saves_complete_archive_and_does_not_leak_to_other_proje
 
 #[test]
 fn save_as_supersedes_untitled_recovery() {
+    use motionkit_studio_lib::WriteRequest;
     let dir = tempdir().unwrap();
     recovery::backup(dir.path(), &sample(11)).unwrap();
-    recovery::mark_saved(dir.path(), "lumi").unwrap();
+    let request: WriteRequest = serde_json::from_value(json!({
+        "project": sample(11).project, "path": dir.path().join("처음.mks"),
+        "firstSave": true, "backup": false, "revision": 11,
+        "assetIds": [], "maskIds": [], "assets": {}, "masks": {}
+    })).unwrap();
+    request.write(dir.path(), &mut Archive::default()).unwrap();
     assert!(recovery::candidates(dir.path(), "lumi").unwrap().is_empty());
+}
+
+#[test]
+fn saving_another_path_with_the_same_id_does_not_hide_my_draft() {
+    use motionkit_studio_lib::WriteRequest;
+    let dir = tempdir().unwrap();
+    let mut draft = sample(5);
+    let original = dir.path().join("원본.mks");
+    let copy = dir.path().join("복사본.mks");
+    save_checked(&original, &sample(2).encode().unwrap()).unwrap();
+    fs::File::options().write(true).open(&original).unwrap()
+        .set_modified(std::time::UNIX_EPOCH).unwrap();
+    draft.origin = Some(original.clone());
+    recovery::backup(dir.path(), &draft).unwrap();
+    draft.origin = Some(copy.clone());
+    recovery::backup(dir.path(), &draft).unwrap();
+    let request: WriteRequest = serde_json::from_value(json!({
+        "project": draft.project, "path": copy, "backup": false, "revision":6,
+        "firstSave": true,
+        "assetIds": [], "maskIds": [], "assets": {}, "masks": {}
+    })).unwrap();
+    request.write(dir.path(), &mut Archive::default()).unwrap();
+    let valid = recovery::candidates(dir.path(), "lumi").unwrap();
+    assert_eq!(valid.len(), 1);
+    assert_eq!(valid[0].origin, Some(original));
+}
+
+#[test]
+fn pruning_backups_for_one_path_keeps_the_other_paths_history() {
+    let dir = tempdir().unwrap();
+    let mut draft = sample(1);
+    draft.origin = Some(dir.path().join("원본.mks"));
+    recovery::backup(dir.path(), &draft).unwrap();
+    draft.origin = Some(dir.path().join("다른 경로.mks"));
+    for revision in 2..=5 {
+        draft.revision = revision;
+        recovery::backup(dir.path(), &draft).unwrap();
+    }
+    let valid = recovery::candidates(dir.path(), "lumi").unwrap();
+    let mut revisions: Vec<_> = valid.into_iter().map(|a| a.revision).collect();
+    revisions.sort_unstable();
+    assert_eq!(revisions, [1, 3, 4, 5]);
 }
 
 #[test]

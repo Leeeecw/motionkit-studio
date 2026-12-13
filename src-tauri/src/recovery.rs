@@ -1,4 +1,6 @@
 use crate::archive::{check_id, invalid, save_checked, Archive};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     io,
@@ -30,11 +32,23 @@ fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
 pub fn backup(root: &Path, draft: &Archive) -> io::Result<PathBuf> {
     let folder = root.join(draft.id()?);
     let previous = files(&folder)?;
-    let last = previous.first().and_then(|p| p.file_stem()?.to_str()?.parse::<u64>().ok()).unwrap_or(0);
+    let last = previous.first().and_then(|p| {
+        p.file_stem()?.to_str()?.split('-').next()?.parse::<u64>().ok()
+    }).unwrap_or(0);
     let sequence = last.checked_add(1).ok_or_else(|| invalid("복구 번호가 잘못되었습니다."))?;
-    let path = folder.join(format!("{sequence:020}.mks"));
+    // Copies can share an ID. Keep their three-file windows independent
+    // even when a corrupt ZIP's manifest no longer identifies its origin.
+    let scope = match &draft.origin {
+        Some(path) => URL_SAFE_NO_PAD.encode(Sha256::digest(path.as_os_str().as_encoded_bytes())),
+        None => "untitled".into(),
+    };
+    let suffix = format!("-{scope}.mks");
+    let path = folder.join(format!("{sequence:020}{suffix}"));
     save_checked(&path, &draft.encode()?)?;
-    for old in previous.iter().skip(2) {
+    let same_origin = previous.iter().filter(|p| {
+        p.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.ends_with(&suffix))
+    });
+    for old in same_origin.skip(2) {
         fs::remove_file(old)?;
     }
     Ok(path)
@@ -61,11 +75,12 @@ pub fn candidates(root: &Path, id: &str) -> io::Result<Vec<Archive>> {
     let saved = modified(&folder.join("saved"));
     Ok(files(&folder)?.iter().filter_map(|path| {
         let time = modified(path)?;
-        if Some(time) <= saved {
-            return None;
-        }
         let mut draft = Archive::read(path).ok()?;
-        if draft.id().ok()? != id || draft.origin.as_deref().and_then(modified) >= Some(time) {
+        let last_save = match draft.origin.as_deref() {
+            Some(original) => modified(original),
+            None => saved,
+        };
+        if draft.id().ok()? != id || last_save >= Some(time) {
             return None;
         }
         draft.modified = time.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_millis() as u64;

@@ -97,6 +97,7 @@ export interface WriteRequest extends Wire {
   revision: number
   path: string | null
   backup: boolean
+  firstSave: boolean
   assetIds: string[]
   maskIds: string[]
 }
@@ -135,14 +136,14 @@ export function createStorage(write: (request: WriteRequest) => Promise<number>)
     tail = result.then(() => {}, () => { baseline = undefined })
     return result
   }
-  function submit(snapshot: Snapshot, revision: number, path: string | null, backup: boolean) {
+  function submit(snapshot: Snapshot, revision: number, path: string | null, backup: boolean, firstSave = false) {
     const copy = structuredClone(snapshot)
     return enqueue(async () => {
       check(backup || path?.toLowerCase().endsWith('.mks'), '새 .mks 파일을 지정하세요.')
       validate(copy)
       const old = baseline?.project.id === copy.project.id ? baseline : undefined
       const written = await write({
-        project: copy.project, revision, path, backup,
+        project: copy.project, revision, path, backup, firstSave,
         assetIds: [...copy.assets.keys()], maskIds: [...copy.masks.keys()],
         assets: changed(copy.assets, old?.assets), masks: changed(copy.masks, old?.masks),
       })
@@ -152,12 +153,21 @@ export function createStorage(write: (request: WriteRequest) => Promise<number>)
     })
   }
   return {
-    save: (snapshot: Snapshot, revision: number, path: string) => submit(snapshot, revision, path, false),
+    save: (snapshot: Snapshot, revision: number, path: string, firstSave = false) =>
+      submit(snapshot, revision, path, false, firstSave),
     backup: (snapshot: Snapshot, revision: number, path: string | null) => submit(snapshot, revision, path, true),
     open: (path: string) => enqueue(async () => {
       if (/\.json$/i.test(path)) {
         const legacy = importLegacy(JSON.parse(await invoke<string>('read_legacy', {path})))
         validate(legacy)
+        for (const [id, bytes] of legacy.assets) {
+          try {
+            const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+            bitmap.close()
+          } catch {
+            throw new Error(id + ' 원본 그림이 손상되었습니다.')
+          }
+        }
         return legacy
       }
       const snapshot = unpack(await invoke<Wire>('read_project', {path}))

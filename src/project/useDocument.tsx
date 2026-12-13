@@ -14,8 +14,9 @@ const format = { name: 'MotionKit Studio', extensions: ['mks'] }
 export function useDocument(onOpen: (snapshot: Snapshot) => void) {
   const [doc, setDoc] = useState(() => documentFor(importLegacy(lumi)))
   const current = useRef(doc)
-  const locked = useRef(false)
-  const [busy, setBusy] = useState(false)
+  const active = useRef<'switch' | 'save' | null>(null)
+  const tail = useRef(Promise.resolve())
+  const [busy, setBusy] = useState<typeof active.current>(null)
   const [error, setError] = useState('')
   const [copies, setCopies] = useState<RecoveryCopy[]>([])
   function update(next: typeof doc) {
@@ -25,29 +26,39 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void) {
   function commit(next: Snapshot) {
     if (doc.snapshot === current.current.snapshot && next !== doc.snapshot) update(edit(current.current, next))
   }
-  async function command(operation: () => Promise<void>) {
-    if (locked.current) return
-    locked.current = true
-    setBusy(true)
-    setError('')
-    try {
-      await operation()
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      locked.current = false
-      setBusy(false)
-    }
+  function command(operation: () => Promise<void>, kind: 'switch' | 'save' = 'switch') {
+    if (active.current && (kind !== 'save' || active.current !== 'save')) return
+    active.current = kind
+    setBusy(kind)
+    const task = tail.current.then(async () => {
+      setError('')
+      try {
+        await operation()
+      } catch (e) {
+        setError(String(e))
+      } finally {
+        if (tail.current === task) {
+          active.current = null
+          setBusy(null)
+        }
+      }
+    })
+    tail.current = task
+    return task
   }
-  async function write(as = false) {
-    const previous = current.current
+  function store(as = false) {
+    // Capture this edit now. A pending Save As may establish the destination.
+    const requested = current.current
+    return command(() => write(as, requested), 'save')
+  }
+  async function write(as = false, previous = current.current) {
     const name = previous.snapshot.project.name.trim().replace(/[\\/:*?"<>|]/g, '_') || '새 캐릭터'
-    const path = !as && previous.path || await destination({
+    const path = !as && current.current.path || await destination({
       title: '프로젝트 저장', defaultPath: name + '.mks', filters: [format],
     })
     if (!path) return
     try {
-      const revision = await save(previous.snapshot, previous.revision, path)
+      const revision = await save(previous.snapshot, previous.revision, path, current.current.path === null)
       update(saved(current.current, revision, path))
     } catch (e) {
       throw new Error(path + ' 저장 실패 · ' + String(e))
@@ -96,12 +107,12 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void) {
     if (!isTauri()) return
     const app = getCurrentWindow()
     const listen = app.onCloseRequested(event => {
-      if (!locked.current && !current.current.dirty) return
+      if (!active.current && !current.current.dirty) return
       event.preventDefault()
       void command(async () => { if (await leave()) await app.destroy() })
     })
     const stop = startRecovery(() => current.current, async (...args) => {
-      if (locked.current) return args[1]
+      if (active.current) return args[1]
       return backup(...args)
     }, e => setError('복구본 저장 실패 · ' + String(e)))
     async function load() {
@@ -125,14 +136,14 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void) {
       if (!['KeyS', 'KeyO', 'KeyN'].includes(action)) return
       event.preventDefault()
       if (event.repeat) return
-      if (action === 'KeyS') void command(() => write(event.shiftKey))
+      if (action === 'KeyS') void store(event.shiftKey)
       else void switchTo(action === 'KeyN' ? 'new' : 'open')
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
   })
   return {
-    ...doc, busy, commit, switchTo, store: (as = false) => command(() => write(as)),
+    ...doc, busy: !!busy, switching: busy === 'switch', commit, switchTo, store,
     error, clearError: () => setError(''), copies, dismiss: () => setCopies([]),
   }
 }
@@ -151,8 +162,8 @@ export function FileControls({ file }: {file: ReturnType<typeof useDocument>}) {
     <nav className="files" aria-label="프로젝트">
       <button disabled={file.busy} title="새 프로젝트 (Ctrl+N)" onClick={() => file.switchTo('new')}><FilePlus2 />새로 만들기</button>
       <button disabled={file.busy} title="프로젝트 열기 (Ctrl+O)" onClick={() => file.switchTo('open')}><FolderOpen />열기</button>
-      <button disabled={file.busy} title="저장 (Ctrl+S)" className="example" onClick={() => file.store()}><Save />저장</button>
-      <button disabled={file.busy} title="다른 이름으로 저장 (Ctrl+Shift+S)" onClick={() => file.store(true)}><SaveAll /></button>
+      <button disabled={file.switching} title="저장 (Ctrl+S)" className="example" onClick={() => file.store()}><Save />저장</button>
+      <button disabled={file.switching} title="다른 이름으로 저장 (Ctrl+Shift+S)" onClick={() => file.store(true)}><SaveAll /></button>
       <button disabled={file.busy} title="루미 예제 열기" onClick={() => file.switchTo('example')}><Sparkles />루미 예제</button>
     </nav>
     {file.error && <div className="file-error" role="alert">

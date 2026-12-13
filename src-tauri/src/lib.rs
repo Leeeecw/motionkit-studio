@@ -17,6 +17,8 @@ pub struct WriteRequest {
     revision: u64,
     path: Option<PathBuf>,
     backup: bool,
+    #[serde(default)]
+    first_save: bool,
     asset_ids: Vec<String>,
     mask_ids: Vec<String>,
     assets: Encoded,
@@ -55,8 +57,11 @@ impl WriteRequest {
             let path = self.path.filter(|p| extension(p, "mks"))
                 .ok_or_else(|| invalid("새 .mks 파일을 지정하세요."))?;
             archive::save_checked(&path, &next.encode()?)?;
-            // The project is durable even if updating the history marker fails.
-            let _ = recovery::mark_saved(root, next.id()?);
+            if self.first_save {
+                // Named files use their own timestamps. Only retire untitled
+                // drafts on the first explicit save of an untitled document.
+                let _ = recovery::mark_saved(root, next.id()?);
+            }
         }
         *cache = next;
         Ok(self.revision)
