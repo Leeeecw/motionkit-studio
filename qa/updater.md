@@ -31,20 +31,36 @@
 
 ---
 
-## 3. 인수 검수 증빙 표 (Task 6 기록용)
+## 3. 인수 검수 환경 및 판정 요약 (Task 6 기록)
 
-> 격리된 Windows x64 시험 환경, 권한 또는 시험용 서명 자료가 없으면 추측으로 통과 처리하지 않고 해당 행을 **미실시**로 기록한다.
+- **검수 일시:** 2026-12-13 (로컬 작업 PC)
+- **대상 커밋:** `b8a3fda` (Tasks 1–5 구현 완료: `91fef87`, `a80f97a`, `e6a6453`, `c5fb976`, `b8a3fda`; 기준 커밋 `64297ce` / 계획 `f950eba`)
+- **OS / 런타임:** `Microsoft Windows 11 Pro 10.0.26300 (64비트)` · WebView2 Runtime `159.0.4402.55` · Node `v26.13.1` · Rust `rustc 1.100.1 (20ddd0171 2026-11-25)`
+- **대상 버전:** `0.2.0` (`package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `package-lock.json` 일치)
+
+### 판정 분리
+
+| 구분 | 판정 | 근거 및 미충족 조건 |
+|---|---|---|
+| **기능 구현 완료** | **완료** | Task 1~5 전체 구현 및 자동 검사 통과(`typecheck` 0, `npm test` 20파일 107건, `cargo test --locked` 17건, `npm run build`, `tauri build --no-bundle`, 무키 실행 시 TCP 연결 0건, 한글·공백 경로 루미 출력 오차 `0px`). |
+| **실제 공개 배포 가능 판정** | **보류 (사전 조건 미실시)** | 1절 공개 전 체크리스트(이력·Actions 로그·권리 점검, `v*.*.*` 태그 규칙셋, `release` 환경 비밀키 등록·백업) 및 아래 `미실시` 항목(격리 Windows x64 VM에서 0.1.0 → 0.2.0 직접 설치 → 0.2.1 앱 내 전환, WebView2 미설치 VM 오프라인 설치, 물리 단절 GUI 시험, 시험용 서명·비공개 릴리스 E2E) 수행 후 확정 가능. |
+
+---
+
+## 4. 인수 검수 증빙 표 (Task 6 기록)
+
+> 격리된 Windows x64 시험 환경, 권한 또는 시험용 서명 자료가 없으면 추측으로 통과 처리하지 않고 해당 행을 **미실시**로 기록한다. 모의 시험 통과는 실제 설치 통과로 간주하지 않는다.
 
 | ID | 검수 항목 (설계 6절 / 계획 Task 6) | 환경 | 버전 | SHA-256 | 실행 명령 / 절차 | 결과 (성공/실패/미실시) | 비고 / 실측 근거 |
 |---|---|---|---|---|---|---|---|
-| A-1 | 기준 검사 (`typecheck`, `npm test`, `cargo test --locked`) | _기록 예정_ | _기록 예정_ | - | `npm.cmd run typecheck`, `npm.cmd test`, `cargo test --locked --manifest-path src-tauri/Cargo.toml` | 미실시 | Task 6에서 실행 후 테스트 수·종료 코드 기록 |
-| A-2 | 일반 개발 빌드 (`build`, `tauri build --no-bundle`) 및 키 없는 편집·요청 0건 | _기록 예정_ | _기록 예정_ | - | `npm.cmd run build`, `npm.cmd run tauri -- build --no-bundle` | 미실시 | 운영 키 없이 로컬 편집 가능, 업데이트 요청 0건 확인 |
-| A-3 | 0.1.0 → 첫 업데이터 버전 직접 설치 → 다음 시험 버전 앱 내 업데이트 | _기록 예정_ | `0.1.0` → `0.2.0` → `0.2.1` | _기록 예정_ | 격리된 Windows x64 환경, 시험용 서명·비공개 시험 위치 | 미실시 | 1회 재실행, 새 버전 표시, `.mks`·복구 후보 유지 확인 |
-| A-4 | 자동 확인 설정(꺼짐 0건 / 켜짐 1건 / 수동·설치 직전 재확인) | _기록 예정_ | _기록 예정_ | - | 설정 토글 및 네트워크 기록 확인 | 미실시 | 오프라인 상태 새 작업·열기·저장·PNG/ZIP 출력 포함 |
-| A-5 | 미저장·임시 상태 보호(다운로드 중 편집, 저장 취소·실패, 늦은 저장, 임시 자세, 뼈대 비교, 내보내기, 다중 인스턴스 충돌) | _기록 예정_ | _기록 예정_ | - | 각 차단 상태에서 설치 요청 시 설치 호출 0건 및 편집 복귀 확인 | 미실시 | 다른 인스턴스 강제 종료 없음 확인 |
-| A-6 | 무결성 거부(잘못된 서명, 변조 파일, 누락 첨부, 동일/이전 버전, 플랫폼 누락, 철회/단절) | _기록 예정_ | _기록 예정_ | - | 모의/시험용 배포 위치 재현 | 미실시 | 불완전·변조 배포 시 설치 호출 0건 |
-| A-7 | 릴리스 파이프라인 보호(태그 불일치, 서명 누락, 권한 없는 태그/일반 빌드 차단, 기존 최신 유지) | _기록 예정_ | _기록 예정_ | - | `npm.cmd test -- update-release` 및 시험용 배포 위치 | 미실시 | 실패 초안 미노출 및 기존 정상 릴리스 유지 |
-| A-8 | 루미 프로젝트 전환 전후 호환성 (한글·공백 경로) | _기록 예정_ | _기록 예정_ | _기록 예정_ | `qa/export.mjs`, `fixtures/lumi.motion.json` | 미실시 | 그림 10개, 동작 8개, 0.4초 이벤트, 투명 PNG·JSON·SKEL 오차 ≤ 0.1px |
-| A-9 | 네트워크 물리 단절 상태 수동 GUI 전환/편집 시험 | _기록 예정_ | _기록 예정_ | - | 네트워크 어댑터 비활성화 후 실행 | 미실시 | 사용자 PC/격리 환경 조건 명시 |
-| A-10 | WebView2 런타임 미설치 클린 Windows x64 오프라인 설치 | _기록 예정_ | _기록 예정_ | - | WebView2 미설치 클린 Windows x64 VM | 미실시 | 클린 VM 확보 여부 명시 |
-| A-11 | WebView2 런타임 기설치 Windows x64 설치 | _기록 예정_ | _기록 예정_ | - | WebView2 기설치 Windows x64 | 미실시 | Task 6에서 환경 정보 및 해시 기록 |
+| A-1 | 기준·최종 검사 (`typecheck`, `npm test`, `cargo test --locked`) | Windows 11 Pro 10.0.26300 x64, Node `v26.13.1`, Rust `1.100.1` | `0.2.0` (`b8a3fda`) | - | `npm.cmd run typecheck` (exit `0`), `npm.cmd test` (exit `0`), `cargo test --locked --manifest-path src-tauri/Cargo.toml` (exit `0`, `work/env.ps1`) | 성공 | 시작 기준(`f950eba`: FE 15파일 88건, Rust 13건) → 최종 FE 20파일 **107건** 통과, Rust **17건**(`atlas` 2, `images` 2, `storage` 9, `update` 4) 통과 |
+| A-2 | 일반 개발 빌드 (`build`, `tauri build --no-bundle`) 및 키 없는 실행·요청 0건 | Windows 11 Pro 10.0.26300 x64, WebView2 `159.0.4402.55` | `0.2.0` (`b8a3fda`) | `621BAD537EAF7ED2C4C1C8E67AED6D2E853E5EC9687E4240E991C5435CF59F29` (`motionkit-studio.exe`, 44,092,416 bytes) | `MOTIONKIT_UPDATER_PUBLIC_KEY` 미설정 상태에서 `npm.cmd run build` (exit `0`), `npm.cmd run tauri -- build --no-bundle` (exit `0`), 바이너리 직접 실행 후 `Get-NetTCPConnection` 및 `CloseMainWindow()` 확인 | 성공 | `MainWindowTitle: MotionKit Studio`, 아웃바운드 TCP 연결 **0건**, 정상 종료 `ExitCode: 0`, 키 미설정 시 `updates_available() == false` 확인 |
+| A-3 | 0.1.0 → 첫 업데이터 버전 직접 설치 → 다음 시험 버전 앱 내 업데이트 | 격리 Windows x64 시험 환경 미확보 | `0.1.0` → `0.2.0` → `0.2.1` | - | 격리된 Windows x64 환경, 0.1.0 기존 설치본, 시험용 서명·비공개 시험 위치 필요 | 미실시 | 0.1.0 설치본 재현 및 실제 NSIS 인계·재실행(1회), `.mks`·복구 후보 유지 실측은 격리 환경 미확보로 미실시 |
+| A-4 | 자동 확인 설정(꺼짐 0건 / 켜짐 1건 / 수동·설치 직전 재확인) 및 오프라인 편집 | 단위·UI 모의 시험만 실행(실제 네트워크 E2E 미실시) | `0.2.0` (`b8a3fda`) | - | `npm.cmd test -- tests/update-editor.test.tsx tests/update-client.test.ts tests/release.test.ts` (모의 pass) | 미실시 | 모의 시험(`update-editor` 2건, `update-client` 8건, `release` 10건)은 통과했으나, 실제 앱 런타임의 요청 건수·오프라인 GUI 편집 실측은 미실시 |
+| A-5 | 미저장·임시 상태 보호(다운로드 중 편집, 저장 취소·실패, 늦은 저장, 임시 자세, 뼈대 비교, 내보내기, 다중 인스턴스 충돌) | 단위·통합 모의 시험만 실행(실제 다중 프로세스 GUI 충돌 미실시) | `0.2.0` (`b8a3fda`) | - | `npm.cmd test -- tests/update-save.test.tsx tests/update-editor.test.tsx`, `cargo test --locked --manifest-path src-tauri/Cargo.toml --test update` | 미실시 | `update-save`(3건)·`update-editor`(2건)·`tests/update.rs`(4건: `InstanceLock` 충돌·취소·중복 차단) 통과. 실제 두 Windows 앱 창 간 설치 충돌 및 실패 후 GUI 편집 복귀는 미실시 |
+| A-6 | 무결성 거부(잘못된 서명, 변조 파일, 누락 첨부, 동일/이전 버전, 플랫폼 누락, 철회/단절) | 단위·통합 모의 시험만 실행(실제 시험용 배포 위치 E2E 미실시) | `0.2.0` (`b8a3fda`) | - | `npm.cmd test -- tests/update-client.test.ts tests/update-editor.test.tsx` | 미실시 | `update-client`(8건)·`update-editor`(2건) 모의 거부 확인. 실제 `tauri-plugin-updater` 네이티브 `minisign` 검증 및 비공개 시험 위치 E2E는 미실시 |
+| A-7 | 릴리스 파이프라인 보호(태그 불일치, 서명 누락, 권한 없는 태그/일반 빌드 차단, 기존 최신 유지) | 로컬 모의 파이프라인만 실행(원격 GitHub Actions 미실시) | `0.2.0` (`b8a3fda`) | - | `npm.cmd test -- tests/update-release.test.ts` (exit `0`, 5건) | 미실시 | `tools/release.mjs` 모의 초안·서명·해시 검증(5건) 통과. 실제 GitHub `v*.*.*` 태그 푸시·`environment: release`·Ruleset 차단은 원격 변경 금지로 미실시 |
+| A-8 | 루미 프로젝트 한글·공백 경로 호환성 (그림 10개, 동작 8개, 0.4초 이벤트, PNG·JSON·SKEL 오차 ≤ 0.1px) | Windows 11 Pro 10.0.26300 x64 (`다시 연 루미.mks`, `fixtures/lumi.motion.json`) | `0.2.0` (`b8a3fda`) | `6CDA00F5CA2DB0422C0A0E4D7E16A91F69B9E654A01AA113E20436618E8D579C` (`다시 연 루미.mks`) / `6094BECE8A3D69000654134347EF458995C7E135DD5B626AFEA92EA340939156` (`lumi.motion.json`) | `node qa/export.mjs "..\work\편집 테스트\최종 검수\다시 연 루미.mks" <tmp.zip>` (exit `0`), 압축 해제 후 `node ../work/accept/delivery.mjs <tmpDir>` (exit `0`), `tests/export.test.ts`(3)·`tests/export-editor.test.tsx`(4)·`tests/atlas.rs`(2) | 성공 (0.2.0 기준; 전환 전후 비교는 A-3 참조) | 실측 `{ page: [ 2934, 424 ], regions: 10, coords: 31752, maxDelta: 0 }`, `heavy_slash_start` 0.4s 확인, 오차 `0 <= 0.1px`. PNG 10레이어 및 마스크 출력 단위·통합 검증 통과(임시 zip/폴더 삭제 완료) |
+| A-9 | 네트워크 물리 단절 상태 수동 GUI 전환/편집 시험 | 미확보 | - | - | 네트워크 어댑터 비활성화 후 수동 GUI 시험 필요 | 미실시 | 물리 네트워크 단절 상태의 수동 GUI 실행 시험 미실시 |
+| A-10 | WebView2 런타임 미설치 클린 Windows x64 오프라인 설치 | 클린 VM 미확보 (호스트 `159.0.4402.55` 기설치) | - | - | WebView2 미설치 클린 Windows x64 VM 필요 | 미실시 | 클린 VM 미확보로 오프라인 WebView2 동봉 설치 실증 미실시 |
+| A-11 | WebView2 런타임 기설치 Windows x64 설치 | 호스트 PC 설치 금지 범위 제약 (WebView2 `159.0.4402.55`) | - | - | 실제 NSIS 설치본(`tauri build`) 호스트 설치 생략 | 미실시 | 작업 PC 직접 설치 금지 제약에 따라 실제 NSIS 설치는 미실시(무번들 실행은 A-2 성공) |
