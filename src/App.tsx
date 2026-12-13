@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Clapperboard, Film, FolderOpen, Keyboard, Layers3, Scan, Search, Sparkles } from 'lucide-react'
-import lumi from '../fixtures/lumi.motion.json'
+import { Clapperboard, Film, Keyboard, Layers3, Scan, Search, Sparkles } from 'lucide-react'
 import { sample, type Pose } from './animation/pose'
-import { importLegacy } from './project/legacy'
+import { FileControls, useDocument } from './project/useDocument'
 import { FPS, type Project, type Snapshot } from './project/model'
 import { Stage } from './stage/Stage'
 import { loopFrame } from './stage/preview'
@@ -58,6 +57,9 @@ function Shortcuts() {
   }} onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.open = false }}>
     <summary title="조작 방법"><Keyboard />조작 방법</summary>
     <div>
+      <p>새 프로젝트 · 열기 <kbd>Ctrl+N · Ctrl+O</kbd></p>
+      <p>저장 <kbd>Ctrl+S</kbd></p>
+      <p>다른 이름으로 저장 <kbd>Ctrl+Shift+S</kbd></p>
       <p>재생 · 일시 정지 <kbd>Space</kbd></p>
       <p>이전 · 다음 프레임 <kbd>← &nbsp; →</kbd></p>
       <p>처음 · 끝으로 이동 <kbd>Home &nbsp; End</kbd></p>
@@ -69,7 +71,13 @@ function Shortcuts() {
 }
 
 export default function App() {
-  const [snapshot, setSnapshot] = useState(() => importLegacy(lumi))
+  const file = useDocument(next => {
+    setSelected(next.project.bones.find(b => b.id === 'head')?.id ?? next.project.bones[0]?.id ?? '')
+    setClipId(next.project.clips[0].id)
+    setPlay(null)
+    setFrame(0)
+  })
+  const { snapshot, commit } = file
   const { project } = snapshot
   const [selected, setSelected] = useState('head')
   const [clipId, setClipId] = useState(project.clips[0].id)
@@ -106,7 +114,7 @@ export default function App() {
 
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing ||
+      if (document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey || e.isComposing ||
           (e.target instanceof Element && e.target.closest('input,textarea,select,summary,[contenteditable]'))) return
       switch (e.code) {
         case 'Space': if (!e.repeat) toggle(); break
@@ -125,14 +133,12 @@ export default function App() {
   return <main className="editor">
     <header>
       <h1><img src="/mark.svg" alt="" />MotionKit <span>Studio</span></h1>
-      <span className="divider" /><strong className="truncate">{project.name}</strong>
-      <span className="grow" />
-      <button className="example" onClick={() => {
-        const next = importLegacy(lumi)
-        setSnapshot(next)
-        setSelected('head')
-        choose(next.project.clips[0].id)
-      }}><FolderOpen />루미 예제 열기</button>
+      <span className="divider" />
+      <input className="project-name truncate" aria-label="프로젝트 이름" placeholder="프로젝트 이름"
+        title={file.path ?? '프로젝트 이름 변경'} value={project.name}
+        onChange={e => commit({ ...snapshot, project: { ...project, name: e.target.value } })}
+        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+      <FileControls file={file} />
       <Shortcuts />
     </header>
     <Parts key={project.id} snapshot={snapshot} selected={selected} select={setSelected} />

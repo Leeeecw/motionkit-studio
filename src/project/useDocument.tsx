@@ -1,0 +1,171 @@
+import { useEffect, useRef, useState } from 'react'
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { message, open as pick, save as destination } from '@tauri-apps/plugin-dialog'
+import { FilePlus2, FolderOpen, History, Save, SaveAll, Sparkles, X } from 'lucide-react'
+import lumi from '../../fixtures/lumi.motion.json'
+import { createProject, type Snapshot } from './model'
+import { importLegacy } from './legacy'
+import { backup, canLeave, documentFor, edit, open, recover, save, saved, startRecovery, type RecoveryCopy } from './storage'
+import './files.css'
+
+const format = { name: 'MotionKit Studio', extensions: ['mks'] }
+
+export function useDocument(onOpen: (snapshot: Snapshot) => void) {
+  const [doc, setDoc] = useState(() => documentFor(importLegacy(lumi)))
+  const current = useRef(doc)
+  const locked = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [copies, setCopies] = useState<RecoveryCopy[]>([])
+  function update(next: typeof doc) {
+    current.current = next
+    setDoc(next)
+  }
+  function commit(next: Snapshot) {
+    if (doc.snapshot === current.current.snapshot && next !== doc.snapshot) update(edit(current.current, next))
+  }
+  async function command(operation: () => Promise<void>) {
+    if (locked.current) return
+    locked.current = true
+    setBusy(true)
+    setError('')
+    try {
+      await operation()
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      locked.current = false
+      setBusy(false)
+    }
+  }
+  async function write(as = false) {
+    const previous = current.current
+    const name = previous.snapshot.project.name.trim().replace(/[\\/:*?"<>|]/g, '_') || '새 캐릭터'
+    const path = !as && previous.path || await destination({
+      title: '프로젝트 저장', defaultPath: name + '.mks', filters: [format],
+    })
+    if (!path) return
+    try {
+      const revision = await save(previous.snapshot, previous.revision, path)
+      update(saved(current.current, revision, path))
+    } catch (e) {
+      throw new Error(path + ' 저장 실패 · ' + String(e))
+    }
+  }
+  function leave() {
+    return canLeave(() => current.current, async () => {
+      if (!isTauri()) return window.confirm('저장하지 않고 계속할까요?') ? 'No' : 'Cancel'
+      return message('현재 프로젝트의 변경 사항을 저장할까요?', {
+        title: 'MotionKit Studio', buttons: 'YesNoCancel',
+      })
+    }, write)
+  }
+  function switchTo(kind: 'new' | 'example' | 'open' | Snapshot) {
+    return command(async () => {
+      let path: string | null = null
+      if (kind === 'open') {
+        path = await pick({ title: '프로젝트 열기', filters: [
+          { name: 'MotionKit 프로젝트', extensions: ['mks','json'] },
+        ] })
+        if (!path) return
+      }
+      if (!await leave()) return
+      const previous = current.current
+      let next: Snapshot
+      if (path) {
+        try {
+          next = await open(path)
+        } catch (e) {
+          throw new Error(path + ' 열기 실패 · ' + String(e))
+        }
+      } else if (typeof kind !== 'string') {
+        next = { ...kind, project: { ...kind.project, name: kind.project.name.replace(/ \(복구본\)$/, '') + ' (복구본)' } }
+      } else {
+        next = kind === 'example' ? importLegacy(lumi)
+          : {project: createProject(), assets: new Map(), masks: new Map()}
+      }
+      if (previous !== current.current) throw new Error('편집 내용이 바뀌어 열기를 중단했습니다.')
+      update(documentFor(next, path && /\.mks$/i.test(path) ? path : null, typeof kind !== 'string'))
+      onOpen(next)
+      setCopies([])
+    })
+  }
+
+  useEffect(() => {
+    if (!isTauri()) return
+    const app = getCurrentWindow()
+    const listen = app.onCloseRequested(event => {
+      if (!locked.current && !current.current.dirty) return
+      event.preventDefault()
+      void command(async () => { if (await leave()) await app.destroy() })
+    })
+    const stop = startRecovery(() => current.current, async (...args) => {
+      if (locked.current) return args[1]
+      return backup(...args)
+    }, e => setError('복구본 저장 실패 · ' + String(e)))
+    async function load() {
+      const drafts: RecoveryCopy[] = []
+      for (const id of await invoke<string[]>('recovery_ids')) {
+        drafts.push(...await recover(id))
+      }
+      setCopies(drafts.sort((a, b) => b.modified - a.modified))
+    }
+    void load().catch(e => setError('복구본 조회 실패 · ' + String(e)))
+    return () => {
+      stop()
+      void listen.then(unlisten => unlisten())
+    }
+  }, [])
+
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (!event.ctrlKey || event.altKey || event.isComposing || copies.length) return
+      const action = event.code
+      if (!['KeyS', 'KeyO', 'KeyN'].includes(action)) return
+      event.preventDefault()
+      if (event.repeat) return
+      if (action === 'KeyS') void command(() => write(event.shiftKey))
+      else void switchTo(action === 'KeyN' ? 'new' : 'open')
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  })
+  return {
+    ...doc, busy, commit, switchTo, store: (as = false) => command(() => write(as)),
+    error, clearError: () => setError(''), copies, dismiss: () => setCopies([]),
+  }
+}
+
+export function FileControls({ file }: {file: ReturnType<typeof useDocument>}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (file.copies.length) dialog.current?.showModal()
+    else dialog.current?.close()
+  }, [file.copies])
+  return <>
+    <span role="status" className={'save-state' + (file.dirty ? ' dirty' : '')}>
+      {file.busy ? '처리 중…' : file.dirty ? '● 미저장' : file.path ? '저장됨' : ''}
+    </span>
+    <span className="grow" />
+    <nav className="files" aria-label="프로젝트">
+      <button disabled={file.busy} title="새 프로젝트 (Ctrl+N)" onClick={() => file.switchTo('new')}><FilePlus2 />새로 만들기</button>
+      <button disabled={file.busy} title="프로젝트 열기 (Ctrl+O)" onClick={() => file.switchTo('open')}><FolderOpen />열기</button>
+      <button disabled={file.busy} title="저장 (Ctrl+S)" className="example" onClick={() => file.store()}><Save />저장</button>
+      <button disabled={file.busy} title="다른 이름으로 저장 (Ctrl+Shift+S)" onClick={() => file.store(true)}><SaveAll /></button>
+      <button disabled={file.busy} title="루미 예제 열기" onClick={() => file.switchTo('example')}><Sparkles />루미 예제</button>
+    </nav>
+    {file.error && <div className="file-error" role="alert">
+      {file.error}<button onClick={file.clearError} title="닫기"><X /></button>
+    </div>}
+    <dialog className="recovery" ref={dialog} onCancel={file.dismiss}>
+      <h2><History />복구할 작업이 있습니다</h2>
+      <p>원본보다 최근에 저장한 작업을 복사본으로 엽니다.</p>
+      {file.copies.map((copy, i) => <button key={i} disabled={file.busy} onClick={() => file.switchTo(copy)}>
+        <span className="truncate">{copy.project.name || '새 캐릭터'}</span>
+        <small>{new Date(copy.modified).toLocaleString('ko-KR')}</small>
+      </button>)}
+      <button onClick={file.dismiss}>지금은 열지 않기</button>
+    </dialog>
+  </>
+}
