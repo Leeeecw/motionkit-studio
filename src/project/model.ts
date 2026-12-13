@@ -30,6 +30,7 @@ export interface ArtSlot extends SlotBase {
   assetId: string
   maskId?: string
   splitFrom?: string // Original slot for paired mask edits, independent of draw order.
+  sourceSize?: { width: number, height: number } // EXIF-oriented pixels, independent of display size.
   // Display dimensions and pivot from the top-left in editor units.
   width: number
   height: number

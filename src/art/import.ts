@@ -25,7 +25,8 @@ export async function addImage(s: Snapshot, file: File): Promise<Snapshot> {
   const bone: Bone = { id: crypto.randomUUID(), name, parentId: null,
     x: 0, y: 0, r: 0, sx: 1, sy: 1, locked: false, hidden: false }
   const slot: ArtSlot = { kind: 'art', id: crypto.randomUUID(), name, boneId: bone.id,
-    assetId, width, height, px: width / 2, py: height / 2, hidden: false, locked: false, excluded: false }
+    assetId, width, height, sourceSize: { width, height }, px: width / 2, py: height / 2,
+    hidden: false, locked: false, excluded: false }
   return { ...s, assets: new Map(s.assets).set(assetId, bytes),
     project: { ...s.project, bones: [...s.project.bones, bone], slots: [...s.project.slots, slot] } }
 }
@@ -34,6 +35,7 @@ export async function replaceImage(s: Snapshot, slotId: string, file: File): Pro
   const original = editable(s, slotId)
   const { width, height, assetId, bytes } = await readImage(file)
   const replacement: ArtSlot = { ...original, width, height, assetId, maskId: undefined, splitFrom: undefined,
+    sourceSize: { width, height },
     px: original.px / original.width * width, py: original.py / original.height * height }
   const slots = s.project.slots.map(slot => slot === original ? replacement : slot)
   const assets = new Map(s.assets).set(assetId, bytes)

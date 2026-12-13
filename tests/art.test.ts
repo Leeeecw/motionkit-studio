@@ -135,3 +135,35 @@ it('keeps locked bones intact and rejects a split outside the source', async () 
   expect(() => split(s, slot.id, mask(255,0,0,0))).toThrow()
   await expect(replaceImage(s, slot.id, picture(3))).rejects.toThrow()
 })
+
+it('keeps every oriented JPEG row when splitting at a different display size', async () => {
+  const ctx = createCanvas(3, 2).getContext('2d')
+  ctx.fillStyle = 'white'
+  ctx.fillRect(2, 0, 1, 2)
+  const raw = ctx.canvas.toBuffer('image/jpeg')
+  // APP1 Exif orientation 6 rotates the bright right-hand column to the bottom.
+  const app1 = Buffer.from('ffe1002245786966000049492a0008000000010012010300010000000600000000000000', 'hex')
+  const bytes = new Uint8Array(Buffer.concat([raw.subarray(0, 2), app1, raw.subarray(2)]))
+  const s = await addImage({ project: createProject(), assets: new Map(), masks: new Map() },
+    new File([bytes], '회전.jpg', { type: 'image/jpeg' }))
+  const [base] = parts(s)
+  expect([base.width, base.height]).toEqual([2, 3])
+  Object.assign(base, { width: 4, height: 6 })
+  const cut = split(s, base.id, mask(0,0,0,0,255,255))
+  expect(cut.assets.get(base.assetId)).toEqual(bytes)
+  const source = await loadImage(Buffer.from(bytes))
+  const original = createCanvas(2, 3).getContext('2d')
+  original.drawImage(source, 0, 0)
+  const composite = createCanvas(2, 3).getContext('2d')
+  for (const part of parts(cut)) {
+    const png = await loadImage(Buffer.from(cut.masks.get(part.maskId!)!))
+    expect([png.width, png.height]).toEqual([2, 3])
+    const layer = createCanvas(2, 3).getContext('2d')
+    layer.drawImage(source, 0, 0)
+    layer.globalCompositeOperation = 'destination-in'
+    layer.drawImage(png, 0, 0)
+    composite.drawImage(layer.canvas, 0, 0)
+  }
+  expect(composite.getImageData(0,0,2,3).data).toEqual(original.getImageData(0,0,2,3).data)
+  expect(composite.getImageData(0,2,1,1).data[0]).toBeGreaterThan(200)
+})

@@ -3,6 +3,7 @@ import type { Point, Pose } from '../animation/pose'
 import type { ArtSlot, Bone, Snapshot } from '../project/model'
 
 export function sourceSize(s: Snapshot, slot: ArtSlot) {
+  if (slot.sourceSize) return slot.sourceSize
   const bytes = s.assets.get(slot.assetId)!
   // Legacy PNGs may be displayed at a fractional size. Always cut the original pixels.
   if (hasPngSignature(bytes)) {
