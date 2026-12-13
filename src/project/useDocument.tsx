@@ -15,7 +15,7 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void) {
   const [doc, setDoc] = useState(() => documentFor(importLegacy(lumi)))
   const current = useRef(doc)
   const active = useRef<'switch' | 'save' | null>(null)
-  const tail = useRef(Promise.resolve())
+  const tail = useRef(Promise.resolve(true))
   const [busy, setBusy] = useState<typeof active.current>(null)
   const [error, setError] = useState('')
   const [copies, setCopies] = useState<RecoveryCopy[]>([])
@@ -26,16 +26,21 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void) {
   function commit(next: Snapshot) {
     if (doc.snapshot === current.current.snapshot && next !== doc.snapshot) update(edit(current.current, next))
   }
-  function command(operation: () => Promise<void>, kind: 'switch' | 'save' = 'switch') {
+  function command(operation: () => Promise<void | boolean>, kind: 'switch' | 'save' = 'switch') {
     if (active.current && (kind !== 'save' || active.current !== 'save')) return
+    const previous = active.current ? tail.current : Promise.resolve(true)
     active.current = kind
     setBusy(kind)
-    const task = tail.current.then(async () => {
-      setError('')
+    const task = previous.then(async succeeded => {
       try {
-        await operation()
+        // A queued save depends on the destination established by its predecessor.
+        // Stop the batch on cancellation or failure, preserving the original error.
+        if (!succeeded) return false
+        setError('')
+        return (await operation()) !== false
       } catch (e) {
         setError(String(e))
+        return false
       } finally {
         if (tail.current === task) {
           active.current = null
@@ -56,10 +61,11 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void) {
     const path = !as && current.current.path || await destination({
       title: '프로젝트 저장', defaultPath: name + '.mks', filters: [format],
     })
-    if (!path) return
+    if (!path) return false
     try {
       const revision = await save(previous.snapshot, previous.revision, path, current.current.path === null)
       update(saved(current.current, revision, path))
+      return true
     } catch (e) {
       throw new Error(path + ' 저장 실패 · ' + String(e))
     }
@@ -70,7 +76,7 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void) {
       return message('현재 프로젝트의 변경 사항을 저장할까요?', {
         title: 'MotionKit Studio', buttons: 'YesNoCancel',
       })
-    }, write)
+    }, async () => { await write() })
   }
   function switchTo(kind: 'new' | 'example' | 'open' | Snapshot) {
     return command(async () => {
