@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Bone, Grid2X2, Maximize, Minus, Monitor, Plus } from 'lucide-react'
+import { Bone, Clapperboard, Grid2X2, Maximize, Minus, Monitor, Plus } from 'lucide-react'
 import { autoDetectRenderer, Container, Matrix, Sprite, Texture, type Renderer } from 'pixi.js'
 // Use Pixi's CSP-safe implementations instead of runtime shader JS generation.
 import 'pixi.js/unsafe-eval'
 import { sample, type Pose } from '../animation/pose'
 import { ArtOverlay, type Artwork } from '../art/ArtPanel'
 import type { Snapshot } from '../project/model'
+import { Handles, type Manipulator } from '../rig/TransformControls'
 import { clipBounds } from './preview'
 
 export interface StageProps {
@@ -14,6 +15,11 @@ export interface StageProps {
   clipId?: string | null
   selected?: string
   art?: Artwork
+  setup?: boolean
+  switchMode?: () => void
+  select?: (id: string) => void
+  controls?: Manipulator
+  camera?: Snapshot
   frame?: number
 }
 
@@ -112,7 +118,8 @@ function useTextures({ assets, masks, project: { slots } }: Snapshot) {
   return { textures: ready, error }
 }
 
-export function Stage({ snapshot, pose: original, clipId = null, selected, frame = 0, art }: StageProps) {
+export function Stage({ snapshot, pose: original, clipId = null, selected, frame = 0, art,
+  setup, switchMode, select, controls, camera = snapshot }: StageProps) {
   const { project } = snapshot
   const [draft, preview] = useState<Snapshot>()
   const pose = draft && art?.tool === 'move' ? sample(draft.project, clipId, frame) : original
@@ -121,10 +128,10 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
   const [failure, setFailure] = useState('')
   const [size, setSize] = useState({ width: 1, height: 1 })
   const [grid, setGrid] = useState(true)
-  const [rig, setRig] = useState(false)
+  const [rig, setRig] = useState(!!setup)
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
-  const bounds = useMemo(() => clipBounds(project, clipId), [project, clipId])
+  const bounds = useMemo(() => clipBounds(camera.project, clipId), [camera.project, clipId])
   const { textures, error } = useTextures(snapshot)
   const scene = useMemo(() => new Container(), [])
   const sprites = useRef(new Map<string, Sprite>())
@@ -204,7 +211,12 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
 
   return <section className="stage" aria-label="미리보기">
     <div className="bar">
-      <h2><Monitor />미리보기</h2>
+      {switchMode || setup ? <div className="rig-modes">
+        <button aria-pressed={!!setup} disabled={setup && !switchMode} title="뼈대 설정"
+          onClick={setup ? undefined : switchMode}><Bone />뼈대 설정</button>
+        <button aria-pressed={!setup} disabled={!switchMode} title="애니메이션"
+          onClick={setup ? switchMode : undefined}><Clapperboard />애니메이션</button>
+      </div> : <h2><Monitor />미리보기</h2>}
       <span className="grow" />
       <button title="격자 표시" aria-pressed={grid} onClick={() => setGrid(!grid)}><Grid2X2 /></button>
       <button title="뼈대 표시" aria-pressed={rig} onClick={() => setRig(!rig)}><Bone /></button>
@@ -225,14 +237,23 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
       <div className="surface" ref={host} />
       {rig && <svg className="overlay" width={width} height={height}>
         {project.bones.filter(b => !b.hidden).map(b => {
-          const m = pose.bones[b.id].world, p = b.parentId && pose.bones[b.parentId].world
+          const m = pose.bones[b.id].world
+          const p = b.parentId && !project.bones.find(parent => parent.id === b.parentId)?.hidden && pose.bones[b.parentId].world
           const cx = x + m.tx * scale, cy = y + m.ty * scale
           return <g key={b.id}>
             {p && <line x1={x + p.tx * scale} y1={y + p.ty * scale} x2={cx} y2={cy} />}
             <circle cx={cx} cy={cy} r={selected === b.id ? 6 : 4}
-              fill={selected === b.id ? 'var(--mint)' : '#20323b'} />
+              className={select && !art?.tool ? 'rig-pick' : undefined}
+              onPointerDown={e => {
+                if (e.button !== 0 || !select || art?.tool) return
+                e.stopPropagation()
+                select(b.id)
+              }}
+              fill={selected === b.id ? 'var(--mint)' : '#20323b'}><title>{b.name}</title></circle>
           </g>
         })}
+        {controls && <Handles key={controls.bone.id + !!controls.pivot}
+          {...{ controls, x, y, scale, pose }} />}
       </svg>}
       {art && <ArtOverlay art={art} pose={pose} x={x} y={y} scale={scale} preview={preview} />}
       {(failure || error) && <p role="alert">{failure || error}</p>}

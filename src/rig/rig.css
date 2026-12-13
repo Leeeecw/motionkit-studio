@@ -1,0 +1,35 @@
+.editor.rig-editing { grid-template-rows: 50px minmax(0,1fr) 49px }
+.editor.rig-comparing { grid-template-rows: 50px minmax(0,1fr) 133px }
+.rig-modes { display: flex; align-items: center; border-radius: 7px; background: #111720; padding: 2px; gap: 2px }
+.rig-modes button { flex: 1; gap: 5px; font-size: 12px; white-space: nowrap; padding-inline: 8px }
+.stage .rig-modes button { flex: auto }
+.rig-list .bar, .rig-settings .bar { padding-inline: 10px; gap: 4px; height: 39px }
+.rig-list .search { margin: 8px 9px 0; padding: 5px 7px }
+.rig-create { display: flex; gap: 4px; padding: 6px 9px 0 }
+.rig-create button { background: var(--picked); color: var(--mint); font-size: 12px; gap: 3px }
+.rig-create input, .rig-settings input[type=number], .rig-settings select {
+  flex: 1; background: #121821; border: 1px solid #363f4c; border-radius: 5px;
+  color: #e6ebf1; padding: 5px; min-width: 0; width: 0; font: inherit; font-size: 12px;
+}
+.rig-list .list { padding: 6px 7px }
+.rig-list .list button { min-height: 29px; padding: 4px 6px; gap: 6px; text-align: left; font-size: 12px }
+.rig-list .list svg { width: 14px }
+.rig-list .bar:not(:first-child), .rig-settings .bar:not(:first-child) { border-top: 1px solid var(--edge) }
+.rig-settings { overflow: auto }
+.rig-settings section { display: grid; padding: 9px 12px 13px; gap: 8px }
+.rig-settings label { display: flex; align-items: center; gap: 7px; color: #bcc9d6; font-size: 12px }
+.rig-settings input, .rig-summary input { accent-color: var(--mint) }
+.rig-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+.rig-fields label { flex-direction: column; align-items: stretch; gap: 2px; font-size: 11px }
+.rig-fields label:last-child:nth-child(odd) { grid-column: 1/-1 }
+.rig-fields input[type=number] { width: 100%; font-variant-numeric: tabular-nums }
+.rig-settings input:disabled, .rig-settings select:disabled { opacity: .65 }
+.rig-summary p { padding: 4px 16px; font-size: 12px; color: var(--muted) }
+.rig-editing .rig-summary .transport { height: 100% }
+.rig-clips { display: flex; align-items: center; padding: 3px 16px; gap: 5px; height: 54px; overflow: auto; font-size: 12px }
+.rig-clips > * { white-space: nowrap; flex-shrink: 0; max-width: 240px }
+.rig-clips strong { color: var(--mint); margin-right: 15px }
+.rig-pick, .rig-handles circle { cursor: pointer; pointer-events: all }
+.rig-handles circle { cursor: move; fill: var(--mint); stroke: #113d3a }
+.rig-handles .rotate { cursor: crosshair; fill: #ffc17d; stroke: #4a301c }
+.rig-handles circle:hover, .rig-pick:hover { stroke: white; stroke-width: 3 }

@@ -8,6 +8,8 @@ import { FPS, type Project, type Snapshot } from './project/model'
 import { Stage } from './stage/Stage'
 import { loopFrame } from './stage/preview'
 import { PreviewTimeline } from './stage/PreviewTimeline'
+import { RigPanel } from './rig/RigPanel'
+import { previewRig, type RigEdit, type RigPreview } from './rig/edit'
 
 function Parts({ snapshot, selected, select, children }: {
   snapshot: Snapshot, selected: string, select: (id: string) => void
@@ -32,8 +34,8 @@ function Parts({ snapshot, selected, select, children }: {
     <label className="search"><Search /><input placeholder="파츠 검색" type="search" value={query}
       onChange={e => setQuery(e.target.value)} /></label>
     <div className="list grow">
-      {filtered.map(slot => <button key={slot.id} aria-pressed={selected === slot.boneId}
-        onClick={() => select(slot.boneId)}>
+      {filtered.map(slot => <button key={slot.id} aria-pressed={selected === slot.id}
+        onClick={() => select(slot.id)}>
         <span className="thumbnail"><img alt="" src={urls.get(slot.assetId)} style={slot.maskId ? {
           mask: 'url(' + urls.get(slot.maskId) + ') center / contain no-repeat',
         } : undefined} /></span>
@@ -82,6 +84,9 @@ function Shortcuts() {
 export default function App() {
   const file = useDocument(next => {
     setHistory(new History(next))
+    setSetup(false)
+    setPending(undefined)
+    setSlotId(undefined)
     setTool(null)
     setArtError('')
     setSelected(next.project.bones.find(b => b.id === 'head')?.id ?? next.project.bones[0]?.id ?? '')
@@ -96,12 +101,17 @@ export default function App() {
   const [artError, setArtError] = useState('')
   const { project } = snapshot
   const [selected, setSelected] = useState('head')
+  const [slotId, setSlotId] = useState<string>()
+  const [setup, setSetup] = useState(false)
+  const [pending, setPending] = useState<RigPreview>()
   const [clipId, setClipId] = useState(project.clips[0].id)
   const clip = project.clips.find(c => c.id === clipId)!
   const [frame, setFrame] = useState(0)
   const [play, setPlay] = useState<{ from: number, start: number } | null>(null)
-  const pose = useMemo(() => sample(project, clipId, frame), [project, clipId, frame])
-  const slot = project.slots.filter(s => s.kind === 'art').find(s => s.boneId === selected)
+  const stageClip = tool === 'move' ? null : clipId
+  const pose = useMemo(() => sample(project, stageClip, frame), [project, stageClip, frame])
+  const parts = project.slots.filter(s => s.kind === 'art')
+  const slot = parts.find(s => s.id === slotId) ?? parts.find(s => s.boneId === selected)
 
   function commit(next: Snapshot) {
     if (history.current !== snapshot) return
@@ -109,10 +119,45 @@ export default function App() {
     file.commit(next)
   }
 
-  function select(id: string) {
+  function select(id: string, part?: string) {
     setSelected(id)
+    setSlotId(part)
     setTool(null)
     setArtError('')
+  }
+
+  function switchMode() {
+    setPlay(null)
+    setTool(null)
+    setArtError('')
+    setSetup(!setup)
+  }
+
+  function applyRig(next: Snapshot) {
+    commit(next)
+    setPending(undefined)
+    const bound = next.project.slots.find(s => s.id === slotId)
+    if (bound) select(bound.boneId, bound.id)
+  }
+
+  function editRig(edit: RigEdit) {
+    if (pending || history.current !== snapshot) return
+    setArtError('')
+    try {
+      const result = previewRig(snapshot, edit)
+      if (edit.type === 'bind') setSlotId(edit.id)
+      if (result.affected.length) {
+        setTool(null)
+        setSetup(true)
+        setPending(result)
+      } else {
+        commit(result.next)
+        if (edit.type === 'create') select(result.next.project.bones.at(-1)!.id)
+        if (edit.type === 'bind') select(edit.boneId, edit.id)
+      }
+    } catch (e) {
+      setArtError(String(e))
+    }
   }
 
   function restore(next: Snapshot) {
@@ -120,13 +165,15 @@ export default function App() {
     const clip = next.project.clips.find(c => c.id === clipId) ?? next.project.clips[0]
     setClipId(clip.id)
     setFrame(Math.min(frame, clip.endFrame))
-    select(next.project.bones.some(b => b.id === selected) ? selected : next.project.bones.at(-1)?.id ?? '')
+    const bound = next.project.slots.find(s => s.id === slotId)
+    select(bound?.boneId ?? (next.project.bones.some(b => b.id === selected) ? selected : next.project.bones.at(-1)?.id ?? ''), bound?.id)
     file.commit(next)
   }
   const undo = history.canUndo ? () => restore(history.undo()) : undefined
   const redo = history.canRedo ? () => restore(history.redo()) : undefined
   const art: Artwork = {
     snapshot, slot, tool, radius, setRadius, report: setArtError,
+    move: (id, values) => editRig({ type: 'transform', id, values }),
     choose(next) {
       setPlay(null)
       setTool(next === tool ? null : next)
@@ -139,6 +186,7 @@ export default function App() {
       }
       commit(next)
       setSelected(id)
+      if (id !== selected) setSlotId(undefined)
       setArtError('')
     },
   }
@@ -175,6 +223,10 @@ export default function App() {
     function shortcut(e: KeyboardEvent) {
       if (document.querySelector('dialog[open]') || e.altKey || e.metaKey || e.isComposing ||
           (e.target instanceof Element && e.target.closest('input,textarea,select,summary,[contenteditable]'))) return
+      if (pending) {
+        if (e.code === 'Escape') setPending(undefined)
+        return
+      }
       if (e.ctrlKey) {
         if (!['KeyZ', 'KeyY'].includes(e.code)) return
         e.preventDefault()
@@ -182,6 +234,7 @@ export default function App() {
         else undo?.()
         return
       }
+      if (setup) return
       switch (e.code) {
         case 'Escape': setTool(null); setArtError(''); break
         case 'Space': if (!e.repeat) toggle(); break
@@ -197,11 +250,11 @@ export default function App() {
     return () => window.removeEventListener('keydown', shortcut)
   })
 
-  return <main className="editor">
+  return <main className={'editor' + (setup ? pending ? ' rig-comparing' : ' rig-editing' : '')}>
     <header>
       <h1><img src="/mark.svg" alt="" />MotionKit <span>Studio</span></h1>
       <span className="divider" />
-      <input className="project-name truncate" aria-label="프로젝트 이름" placeholder="프로젝트 이름"
+      <input disabled={!!pending} className="project-name truncate" aria-label="프로젝트 이름" placeholder="프로젝트 이름"
         title={file.path ?? '프로젝트 이름 변경'} value={project.name}
         onChange={e => commit({ ...snapshot, project: { ...project, name: e.target.value } })}
         onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
@@ -211,10 +264,14 @@ export default function App() {
     {artError && <div role="alert" className="art-error">{artError}
       <button title="닫기" onClick={() => setArtError('')}><X /></button>
     </div>}
-    <Parts key={project.id} snapshot={snapshot} selected={selected} select={select}>
+    {setup ? <RigPanel {...{snapshot,selected,slotId,select,switchMode,pending,undo,redo}}
+      edit={editRig} cancel={() => setPending(undefined)} apply={() => pending && applyRig(pending.next)}
+      report={setArtError} /> : <>
+    <Parts key={project.id} snapshot={snapshot} selected={slot?.id ?? ''} select={id =>
+      select(parts.find(s => s.id === id)!.boneId, id)}>
       <ArtPanel {...{ art, undo, redo }} />
     </Parts>
-    <Stage {...{ snapshot, pose, clipId, selected, frame, art }} />
+    <Stage {...{ snapshot, pose, selected, frame, art, select, switchMode }} clipId={stageClip} />
     <aside className="right">
       <div className="bar"><h2><Clapperboard />동작</h2><span className="count">{project.clips.length}</span></div>
       <div className="list clips grow">
@@ -227,5 +284,6 @@ export default function App() {
       <Inspector project={project} pose={pose} selected={selected} />
     </aside>
     <PreviewTimeline {...{ project, clip, selected, frame, seek, toggle, select }} playing={!!play} />
+    </>}
   </main>
 }

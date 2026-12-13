@@ -15,6 +15,7 @@ export interface Artwork {
   setRadius: (radius: number) => void
   choose: (tool: Tool | null) => void
   apply: (next: Snapshot, selected: string) => void
+  move: (boneId: string, point: Point) => void
   report: (message: string) => void
 }
 
@@ -91,7 +92,7 @@ const tips = {
   lasso: '분리할 영역을 드래그로 감싸세요',
   brush: '선택 파츠에 추가',
   erase: '상대 파츠에 반환',
-  move: '선택 파츠를 드래그해 이동하세요',
+  move: '기본 자세 · 선택 파츠를 드래그해 이동하세요',
 }
 
 interface OverlayProps {
@@ -156,8 +157,11 @@ export function ArtOverlay({ art, pose, x, y, scale, preview }: OverlayProps) {
         const moved = movePart(snapshot, slot!.id, pose, {
           x: (e.clientX - current.start.x) / scale, y: (e.clientY - current.start.y) / scale,
         })
-        if (finish) apply(moved, slot!.boneId)
-        else preview?.(moved)
+        if (!finish) preview?.(moved)
+        else if (moved !== snapshot) {
+          const { id, x, y } = moved.project.bones.find(b => b.id === slot!.boneId)!
+          art.move(id, { x, y })
+        }
         return
       }
       const points = current.points
