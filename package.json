@@ -1,7 +1,7 @@
 {
   "name": "motionkit-studio",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "test": "vitest run",
@@ -13,6 +13,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "fast-png": "^8.0.0",
     "lucide-react": "^0.562.0",
     "pixi.js": "^8",
