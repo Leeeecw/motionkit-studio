@@ -3,56 +3,119 @@ import { Bone, Grid2X2, Maximize, Minus, Monitor, Plus } from 'lucide-react'
 import { autoDetectRenderer, Container, Matrix, Sprite, Texture, type Renderer } from 'pixi.js'
 // Use Pixi's CSP-safe implementations instead of runtime shader JS generation.
 import 'pixi.js/unsafe-eval'
-import type { Pose } from '../animation/pose'
+import { sample, type Pose } from '../animation/pose'
+import { ArtOverlay, type Artwork } from '../art/ArtPanel'
 import type { Snapshot } from '../project/model'
 import { clipBounds } from './preview'
 
-interface StageProps {
+export interface StageProps {
   snapshot: Snapshot
   pose: Pose
   clipId?: string | null
   selected?: string
+  art?: Artwork
+  frame?: number
 }
 
-async function loadTexture(bytes: Uint8Array) {
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+async function loadImage(bytes: Uint8Array) {
+  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)]))
   const img = new Image()
   try {
     img.src = url
     await img.decode()
-    return Texture.from(img, true)
+    return img
   } finally {
     URL.revokeObjectURL(url)
   }
 }
 
-function useTextures(assets: Snapshot['assets']) {
-  const [ready, setReady] = useState<{ assets: Snapshot['assets'], loaded: Map<string, Texture> }>()
+async function loadTexture(bytes: Uint8Array, mask?: Uint8Array) {
+  if (!mask) return Texture.from(await loadImage(bytes), true)
+  const [img, alpha] = await Promise.all([loadImage(bytes), loadImage(mask)])
+  const canvas = document.createElement('canvas')
+  canvas.width = img.naturalWidth
+  canvas.height = img.naturalHeight
+  const ctx = canvas.getContext('2d')!
+  ctx.drawImage(img, 0, 0)
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.drawImage(alpha, 0, 0)
+  const texture = Texture.from(canvas, true)
+  // Interpolating two complementary masks separately creates translucent seams.
+  texture.source.scaleMode = 'nearest'
+  return texture
+}
+
+function useTextures({ assets, masks, project: { slots } }: Snapshot) {
+  const [ready, setReady] = useState(new Map<string, Texture>())
+  const cache = useRef(new Map<string, {bytes: Uint8Array, mask?: Uint8Array, texture: Texture}>())
+  const retired = useRef(new Set<Texture>())
   const [error, setError] = useState('')
   useEffect(() => {
     let disposed = false
     const loaded = new Map<string, Texture>()
     setError('')
-    Promise.all(Array.from(assets, async ([id, bytes]) => {
-      try {
-        const texture = await loadTexture(bytes)
-        if (disposed) texture.destroy(true)
-        else loaded.set(id, texture)
-      } catch {
-        if (!disposed) setError(id + ' 그림을 읽을 수 없습니다.')
+    const textures = cache.current
+    const keys = new Set<string>()
+    const requests = slots.map(async slot => {
+      if (slot.kind !== 'art') return
+      const bytes = assets.get(slot.assetId)!
+      const mask = slot.maskId ? masks.get(slot.maskId) : undefined
+      const id = slot.maskId ?? slot.assetId
+      if (keys.has(id)) return
+      keys.add(id)
+      const old = textures.get(id)
+      if (old && old.bytes === bytes && old.mask === mask) {
+        loaded.set(id, old.texture)
+        return
       }
-    })).then(() => { if (!disposed) setReady({ assets, loaded }) })
-    return () => {
-      disposed = true
-      for (const texture of loaded.values()) texture.destroy(true)
-      loaded.clear()
+      try {
+        const texture = await loadTexture(bytes, mask)
+        if (disposed) texture.destroy(true)
+        else {
+          textures.set(id, {bytes, mask, texture})
+          loaded.set(id, texture)
+          if (old) retired.current.add(old.texture)
+        }
+      } catch {
+        if (!disposed) setError(slot.name + ' 그림을 읽을 수 없습니다.')
+      }
+    })
+    Promise.all(requests).then(() => {
+      if (disposed) return
+      setReady(loaded)
+      for (const [id, entry] of textures) {
+        if (keys.has(id)) continue
+        retired.current.add(entry.texture)
+        textures.delete(id)
+      }
+    })
+    return () => { disposed = true }
+  }, [assets, masks, slots])
+  // Don't destroy a texture while the previous frame still references it.
+  useEffect(() => {
+    const active = new Set(ready.values())
+    for (const texture of retired.current) {
+      if (active.has(texture)) continue
+      texture.destroy(true)
+      retired.current.delete(texture)
     }
-  }, [assets])
-  return { textures: ready?.assets === assets ? ready.loaded : undefined, error }
+  }, [ready])
+  useEffect(() => {
+    const textures = cache.current
+    return () => {
+      for (const texture of retired.current) texture.destroy(true)
+      retired.current.clear()
+      for (const entry of textures.values()) entry.texture.destroy(true)
+      textures.clear()
+    }
+  }, [])
+  return { textures: ready, error }
 }
 
-export function Stage({ snapshot, pose, clipId = null, selected }: StageProps) {
+export function Stage({ snapshot, pose: original, clipId = null, selected, frame = 0, art }: StageProps) {
   const { project } = snapshot
+  const [draft, preview] = useState<Snapshot>()
+  const pose = draft && art?.tool === 'move' ? sample(draft.project, clipId, frame) : original
   const host = useRef<HTMLDivElement>(null)
   const [renderer, setRenderer] = useState<Renderer>()
   const [failure, setFailure] = useState('')
@@ -62,7 +125,7 @@ export function Stage({ snapshot, pose, clipId = null, selected }: StageProps) {
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const bounds = useMemo(() => clipBounds(project, clipId), [project, clipId])
-  const { textures, error } = useTextures(snapshot.assets)
+  const { textures, error } = useTextures(snapshot)
   const scene = useMemo(() => new Container(), [])
   const sprites = useRef(new Map<string, Sprite>())
   const { width, height } = size
@@ -108,7 +171,7 @@ export function Stage({ snapshot, pose, clipId = null, selected }: StageProps) {
     const map = sprites.current
     for (const slot of project.slots) {
       if (slot.kind !== 'art' || slot.hidden) continue
-      const texture = textures?.get(slot.assetId)
+      const texture = textures.get(slot.maskId ?? slot.assetId)
       if (!texture) continue
       const sprite = new Sprite(texture)
       sprite.anchor.set(slot.px / slot.width, slot.py / slot.height)
@@ -153,7 +216,7 @@ export function Stage({ snapshot, pose, clipId = null, selected }: StageProps) {
     </div>
     <div className={'viewport' + (grid ? ' grid' : '')}
       onWheel={e => magnify(e.deltaY < 0 ? 1.1 : 1 / 1.1)}
-      onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+      onPointerDown={e => { if (!art?.tool) e.currentTarget.setPointerCapture(e.pointerId) }}
       onPointerMove={e => {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           setPan(p => ({ x: p.x + e.movementX, y: p.y + e.movementY }))
@@ -171,6 +234,7 @@ export function Stage({ snapshot, pose, clipId = null, selected }: StageProps) {
           </g>
         })}
       </svg>}
+      {art && <ArtOverlay art={art} pose={pose} x={x} y={y} scale={scale} preview={preview} />}
       {(failure || error) && <p role="alert">{failure || error}</p>}
     </div>
   </section>

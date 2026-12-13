@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Clapperboard, Film, Keyboard, Layers3, Scan, Search, Sparkles } from 'lucide-react'
+import { Clapperboard, Film, Keyboard, Layers3, Scan, Search, Sparkles, X } from 'lucide-react'
+import { ArtPanel, type Artwork } from './art/ArtPanel'
+import { History } from './project/history'
 import { sample, type Pose } from './animation/pose'
 import { FileControls, useDocument } from './project/useDocument'
 import { FPS, type Project, type Snapshot } from './project/model'
@@ -7,30 +9,34 @@ import { Stage } from './stage/Stage'
 import { loopFrame } from './stage/preview'
 import { PreviewTimeline } from './stage/PreviewTimeline'
 
-function Parts({ snapshot, selected, select }: {
+function Parts({ snapshot, selected, select, children }: {
   snapshot: Snapshot, selected: string, select: (id: string) => void
+  children: React.ReactNode
 }) {
   const [query, setQuery] = useState('')
   const [urls, setUrls] = useState(new Map<string, string>())
   const parts = snapshot.project.slots.filter(s => s.kind === 'art').reverse()
   useEffect(() => {
     const next = new Map<string, string>()
-    for (const [id, bytes] of snapshot.assets) {
-      next.set(id, URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/png' })))
+    for (const [id, bytes] of [...snapshot.assets, ...snapshot.masks]) {
+      next.set(id, URL.createObjectURL(new Blob([new Uint8Array(bytes)])))
     }
     setUrls(next)
     return () => { for (const url of next.values()) URL.revokeObjectURL(url) }
-  }, [snapshot.assets])
+  }, [snapshot.assets, snapshot.masks])
 
   const filtered = parts.filter(s => s.name.toLowerCase().includes(query.trim().toLowerCase()))
   return <aside className="parts">
     <div className="bar"><h2><Layers3 />파츠</h2><span className="count">{parts.length}</span></div>
+    {children}
     <label className="search"><Search /><input placeholder="파츠 검색" type="search" value={query}
       onChange={e => setQuery(e.target.value)} /></label>
     <div className="list grow">
       {filtered.map(slot => <button key={slot.id} aria-pressed={selected === slot.boneId}
         onClick={() => select(slot.boneId)}>
-        <span className="thumbnail"><img alt="" src={urls.get(slot.assetId)} /></span>
+        <span className="thumbnail"><img alt="" src={urls.get(slot.assetId)} style={slot.maskId ? {
+          mask: 'url(' + urls.get(slot.maskId) + ') center / contain no-repeat',
+        } : undefined} /></span>
         <span className="truncate">{slot.name}</span>
       </button>)}
       {!filtered.length && <p>{parts.length ? '검색 결과가 없습니다.' : '그림이 없습니다.'}</p>}
@@ -59,6 +65,9 @@ function Shortcuts() {
     <div>
       <p>새 프로젝트 · 열기 <kbd>Ctrl+N · Ctrl+O</kbd></p>
       <p>저장 <kbd>Ctrl+S</kbd></p>
+      <p>그림 붙여넣기 <kbd>Ctrl+V</kbd></p>
+      <p>실행 취소 · 다시 실행 <kbd>Ctrl+Z · Ctrl+Y</kbd></p>
+      <p>그림 도구 닫기 <kbd>Esc</kbd></p>
       <p>다른 이름으로 저장 <kbd>Ctrl+Shift+S</kbd></p>
       <p>재생 · 일시 정지 <kbd>Space</kbd></p>
       <p>이전 · 다음 프레임 <kbd>← &nbsp; →</kbd></p>
@@ -72,12 +81,19 @@ function Shortcuts() {
 
 export default function App() {
   const file = useDocument(next => {
+    setHistory(new History(next))
+    setTool(null)
+    setArtError('')
     setSelected(next.project.bones.find(b => b.id === 'head')?.id ?? next.project.bones[0]?.id ?? '')
     setClipId(next.project.clips[0].id)
     setPlay(null)
     setFrame(0)
   })
-  const { snapshot, commit } = file
+  const { snapshot } = file
+  const [history, setHistory] = useState(() => new History(snapshot))
+  const [tool, setTool] = useState<Artwork['tool']>(null)
+  const [radius, setRadius] = useState(10)
+  const [artError, setArtError] = useState('')
   const { project } = snapshot
   const [selected, setSelected] = useState('head')
   const [clipId, setClipId] = useState(project.clips[0].id)
@@ -85,8 +101,50 @@ export default function App() {
   const [frame, setFrame] = useState(0)
   const [play, setPlay] = useState<{ from: number, start: number } | null>(null)
   const pose = useMemo(() => sample(project, clipId, frame), [project, clipId, frame])
+  const slot = project.slots.filter(s => s.kind === 'art').find(s => s.boneId === selected)
+
+  function commit(next: Snapshot) {
+    if (history.current !== snapshot) return
+    history.commit(next)
+    file.commit(next)
+  }
+
+  function select(id: string) {
+    setSelected(id)
+    setTool(null)
+    setArtError('')
+  }
+
+  function restore(next: Snapshot) {
+    setPlay(null)
+    const clip = next.project.clips.find(c => c.id === clipId) ?? next.project.clips[0]
+    setClipId(clip.id)
+    setFrame(Math.min(frame, clip.endFrame))
+    select(next.project.bones.some(b => b.id === selected) ? selected : next.project.bones.at(-1)?.id ?? '')
+    file.commit(next)
+  }
+  const undo = history.canUndo ? () => restore(history.undo()) : undefined
+  const redo = history.canRedo ? () => restore(history.redo()) : undefined
+  const art: Artwork = {
+    snapshot, slot, tool, radius, setRadius, report: setArtError,
+    choose(next) {
+      setPlay(null)
+      setTool(next === tool ? null : next)
+      setArtError('')
+    },
+    apply(next, id) {
+      if (history.current !== snapshot) {
+        setArtError('작업이 변경되었습니다. 다시 시도하세요.')
+        return
+      }
+      commit(next)
+      setSelected(id)
+      setArtError('')
+    },
+  }
 
   function seek(next: number) {
+    setTool(null)
     setPlay(null)
     setFrame(Math.max(0, Math.min(clip.endFrame, next)))
   }
@@ -97,6 +155,7 @@ export default function App() {
   }
 
   function toggle() {
+    setTool(null)
     setPlay(play ? null : { from: frame, start: performance.now() })
   }
 
@@ -114,9 +173,17 @@ export default function App() {
 
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey || e.isComposing ||
+      if (document.querySelector('dialog[open]') || e.altKey || e.metaKey || e.isComposing ||
           (e.target instanceof Element && e.target.closest('input,textarea,select,summary,[contenteditable]'))) return
+      if (e.ctrlKey) {
+        if (!['KeyZ', 'KeyY'].includes(e.code)) return
+        e.preventDefault()
+        if (e.code === 'KeyY' || e.shiftKey) redo?.()
+        else undo?.()
+        return
+      }
       switch (e.code) {
+        case 'Escape': setTool(null); setArtError(''); break
         case 'Space': if (!e.repeat) toggle(); break
         case 'ArrowRight': seek(frame + 1); break
         case 'ArrowLeft': seek(frame - 1); break
@@ -141,8 +208,13 @@ export default function App() {
       <FileControls file={file} />
       <Shortcuts />
     </header>
-    <Parts key={project.id} snapshot={snapshot} selected={selected} select={setSelected} />
-    <Stage snapshot={snapshot} pose={pose} clipId={clipId} selected={selected} />
+    {artError && <div role="alert" className="art-error">{artError}
+      <button title="닫기" onClick={() => setArtError('')}><X /></button>
+    </div>}
+    <Parts key={project.id} snapshot={snapshot} selected={selected} select={select}>
+      <ArtPanel {...{ art, undo, redo }} />
+    </Parts>
+    <Stage {...{ snapshot, pose, clipId, selected, frame, art }} />
     <aside className="right">
       <div className="bar"><h2><Clapperboard />동작</h2><span className="count">{project.clips.length}</span></div>
       <div className="list clips grow">
@@ -154,6 +226,6 @@ export default function App() {
       </div>
       <Inspector project={project} pose={pose} selected={selected} />
     </aside>
-    <PreviewTimeline {...{ project, clip, selected, frame, seek, toggle }} select={setSelected} playing={!!play} />
+    <PreviewTimeline {...{ project, clip, selected, frame, seek, toggle, select }} playing={!!play} />
   </main>
 }

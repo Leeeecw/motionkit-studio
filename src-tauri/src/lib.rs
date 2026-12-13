@@ -1,4 +1,5 @@
 pub mod archive;
+pub mod images;
 pub mod recovery;
 
 use archive::{invalid, Archive, Pictures};
@@ -135,7 +136,7 @@ async fn recover_project(app: tauri::AppHandle, project_id: String) -> Result<Ve
 pub fn run() {
     tauri::Builder::default()
         .manage(Mutex::new(Archive::default()))
-        .invoke_handler(tauri::generate_handler![read_project, read_legacy, write_project, recovery_ids, recover_project])
+        .invoke_handler(tauri::generate_handler![read_project, read_legacy, write_project, recovery_ids, recover_project, images::image_dimensions])
         .plugin(tauri_plugin_dialog::init())
         .run(tauri::generate_context!())
         .expect("MotionKit Studio를 시작할 수 없습니다.");

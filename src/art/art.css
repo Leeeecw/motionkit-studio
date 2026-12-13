@@ -1,0 +1,17 @@
+.art-tools { padding: 9px 10px 0; display: grid; gap: 4px }
+.art-tools > div, .art-tools label { display: flex; align-items: center; gap: 3px; justify-content: space-between }
+.art-tools button { flex: 1; gap: 6px; font-size: 12px }
+.art-tools .art-add { flex: 3; background: var(--picked); color: var(--mint); white-space: nowrap }
+.art-tools .art-add:hover { background: #285454 }
+.art-tools label { color: var(--muted); font-size: 11px }
+.art-tools input[type=range] { accent-color: var(--mint); min-width: 0; flex: 1 }
+.art-overlay { position: absolute; inset: 0; cursor: crosshair; touch-action: none }
+.art-overlay.move { cursor: move }
+.art-overlay image { filter: brightness(.85) sepia(100%) saturate(450%) hue-rotate(100deg) }
+.art-tip { position: absolute; display: flex; align-items: center; left: 50%; transform: translateX(-50%);
+  max-width: 94%; bottom: 10px; background: #162029eb; color: #a8f3de; border: 1px solid #345653;
+  padding: 2px 3px 2px 12px; border-radius: 8px; gap: 6px; font-size: 12px; pointer-events: none }
+.art-tip button { pointer-events: auto }
+.art-error { position: absolute; top: 60px; left: 12px; max-width: 42vw; z-index: 5; display: flex;
+  align-items: center; gap: 6px; color: #ffd2bf; background: #382a2a; border: 1px solid #8e554a;
+  padding: 6px 10px; border-radius: 8px; overflow-wrap: anywhere }
