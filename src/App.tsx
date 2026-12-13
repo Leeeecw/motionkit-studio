@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
-import { Bone, DiamondPlus, Keyboard, Layers3, Search, X } from 'lucide-react'
+import { Bone, DiamondPlus, Download, Keyboard, Layers3, Search, X } from 'lucide-react'
+import { ExportPanel, MissingPreset } from './export/ExportPanel'
 import { ArtPanel, type Artwork } from './art/ArtPanel'
 import { History } from './project/history'
 import { sample, type Pose } from './animation/pose'
@@ -75,10 +76,13 @@ function Shortcuts() {
 }
 
 export default function App() {
+  const [exporting,setExporting] = useState(false)
+  const [missing,setMissing] = useState<{id:string,base:Snapshot}>()
   const [manual,setManual] = useState<Project>()
   const [auto,setAuto] = useState(true)
   const [drag,setDrag] = useState<{base:Pose,pose:Pose}>()
   const file = useDocument(next => {
+    setExporting(false)
     setHistory(new History(next))
     setSetup(false)
     setPending(undefined)
@@ -321,8 +325,30 @@ export default function App() {
         onChange={e => commit({ ...snapshot, project: { ...project, name: e.target.value } })}
         onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
       <FileControls file={file} />
+      <button className="export-open" title="내보내기 · PNG와 Spine ZIP" disabled={file.busy || !!pending}
+        onClick={() => { setPlay(null); setMissing(undefined); setExporting(true) }}><Download />내보내기</button>
       <Shortcuts />
     </header>
+    {exporting && <ExportPanel snapshot={snapshot} clipId={setup ? null : stageClip}
+      frame={setup || !stageClip ? 0 : frame} close={() => setExporting(false)}
+      updateScale={scale => commit({...snapshot,project:{...project,exportSettings:{scale}}})}
+      navigate={issue => {
+        setExporting(false)
+        seek(0)
+        setSetup(!!issue.slotId)
+        if (issue.missing) setMissing({id:issue.missing,base:snapshot})
+        if (issue.clipId) choose(issue.clipId)
+        const target = project.slots.find(s => s.id === issue.slotId)
+        if (target) select(target.boneId,target.id)
+      }} />}
+    {missing?.base === snapshot && !pending && !manual && <MissingPreset id={missing.id} project={project}
+      dismiss={() => setMissing(undefined)} apply={(next,slot) => {
+        setMissing(undefined)
+        setSetup(!!slot)
+        if (!slot) return applyClips(next)
+        commit({...snapshot,project:next})
+        select(slot.boneId,slot.id)
+      }} />}
     {artError && <div role="alert" className="art-error"><span>{artError}</span>
       <button title="닫기" onClick={() => setArtError('')}><X /></button>
     </div>}

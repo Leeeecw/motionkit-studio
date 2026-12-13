@@ -73,6 +73,8 @@ export function sample(project: Project, clipId: string | null, frame: number): 
 
   for (const bone of project.bones) visit(bone.id)
   for (const slot of project.slots) {
+    // An unbound effect is repairable in setup and only blocks game output.
+    if (slot.kind === 'effect' && !byId.has(slot.boneId)) continue
     const { world } = visit(slot.boneId)
     const anchor = { x: world.tx, y: world.ty }
     const corners: Point[] = []

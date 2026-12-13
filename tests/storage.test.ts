@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { loadImage } from '@napi-rs/canvas'
 import { invoke } from '@tauri-apps/api/core'
 import lumi from '../fixtures/lumi.motion.json'
+import { importLegacy } from '../src/project/legacy'
 import { createProject, type Snapshot } from '../src/project/model'
 import {
   canLeave, createStorage, documentFor, edit, open, recover, saved, startRecovery, validate, type WriteRequest,
@@ -100,8 +101,10 @@ it('backs up dirty untitled work every 60s without marking edits saved', async (
 
 it('rejects broken references, cycles, invalid scales and out-of-range keys', () => {
   expect(() => validate(sample())).not.toThrow()
+  const brokenArt = importLegacy(lumi)
+  brokenArt.project.slots[0].boneId = 'gone'
+  expect(() => validate(brokenArt)).toThrow()
   for (const corrupt of [
-    (s: Snapshot) => { s.project.slots[0].boneId = 'gone' },
     (s: Snapshot) => { s.project.bones[0].parentId = s.project.bones[0].id },
     (s: Snapshot) => { s.project.bones[0].sy = 0 },
     (s: Snapshot) => { s.project.clips[0].tracks['eye_anchor.x'] = [{frame:61, value:0, curve:'ease'}] },

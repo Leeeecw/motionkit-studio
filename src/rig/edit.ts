@@ -73,7 +73,9 @@ export function draftRig(s: Snapshot, edit: RigEdit, pose: Pose): Snapshot {
     if (slot.locked && edit.type !== 'lock' && edit.type !== 'hide') throw new Error('잠긴 슬롯입니다.')
     slots = [...slots]
     switch (edit.type) {
-      case 'bind': slots[i] = { ...slot, boneId: edit.boneId }; break
+      case 'bind':
+        if (!bones.some(b => b.id === edit.boneId)) throw new Error('연결할 뼈를 찾을 수 없습니다.')
+        slots[i] = { ...slot, boneId: edit.boneId }; break
       case 'lock': slots[i] = { ...slot, locked: !slot.locked }; break
       case 'hide': slots[i] = { ...slot, hidden: !slot.hidden }; break
       case 'exclude': slots[i] = { ...slot, excluded: !slot.excluded }; break
@@ -129,6 +131,7 @@ function distance(a: Point, b: Point) {
 
 function changed(before: Pose, after: Pose, edit: RigEdit) {
   if (edit.type === 'order') return true
+  if (edit.type === 'bind' && !before.slots[edit.id]) return true
   // The pivot itself moves by design. Descendants can change paths even without slots.
   for (const id of Object.keys(before.bones)) {
     if (edit.type === 'pivot' && id === edit.id) continue

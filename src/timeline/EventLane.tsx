@@ -22,7 +22,7 @@ function EventEditor({clip,project,frame,select,edit,seek,initial,close}:Props &
   const event = clip.events.find(e => e.id === id)
   function anchor(slotId:string, title:string) {
     const slot = project.slots.find(s => s.kind === 'effect' && s.id === slotId)
-    return <button type="button" title={title+' · '+slotId} disabled={!slot}
+    return <button type="button" title={title+' · '+slotId} disabled={!slot || !project.bones.some(b => b.id === slot.boneId)}
       onClick={() => { select(slot!.boneId); close() }}><Crosshair />{title}</button>
   }
   return <dialog className="recovery clip-dialog motion-dialog" ref={dialog} onCancel={close}>

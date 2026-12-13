@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import type { Output } from '../export/request'
 import { importLegacy } from './legacy'
 import { validCurve } from '../animation/curve'
 import { FPS, type Project, type Snapshot } from './model'
@@ -58,7 +59,8 @@ export function validate({project: p, assets, masks}: Snapshot) {
     }
   }
   for (const s of p.slots) {
-    check(bones.has(s.boneId) && typeof s.locked === 'boolean' && typeof s.hidden === 'boolean'
+    check(typeof s.boneId === 'string' && (s.kind === 'effect' || bones.has(s.boneId))
+      && typeof s.locked === 'boolean' && typeof s.hidden === 'boolean'
       && typeof s.excluded === 'boolean')
     if (s.kind === 'effect') continue
     check(s.kind === 'art' && assets.has(s.assetId), s.name + ' 원본 그림을 찾을 수 없습니다.')
@@ -95,6 +97,7 @@ export function validate({project: p, assets, masks}: Snapshot) {
 type Encoded = Record<string, string>
 interface Wire { project: Project, assets: Encoded, masks: Encoded }
 export interface WriteRequest extends Wire {
+  output?: Output
   revision: number
   path: string | null
   backup: boolean
@@ -103,16 +106,20 @@ export interface WriteRequest extends Wire {
   maskIds: string[]
 }
 
+export function base64(bytes: Uint8Array) {
+  let binary = ''
+  for (let start = 0; start < bytes.length; start += 32768) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 32768))
+  }
+  return btoa(binary)
+}
+
 function changed(images: Snapshot['assets'], previous?: Snapshot['assets']): Encoded {
   const result: Encoded = Object.create(null)
   for (const [id, bytes] of images) {
     const old = previous?.get(id)
     if (old?.length === bytes.length && old.every((v, i) => v === bytes[i])) continue
-    let binary = ''
-    for (let start = 0; start < bytes.length; start += 32768) {
-      binary += String.fromCharCode(...bytes.subarray(start, start + 32768))
-    }
-    result[id] = btoa(binary)
+    result[id] = base64(bytes)
   }
   return result
 }
@@ -137,14 +144,15 @@ export function createStorage(write: (request: WriteRequest) => Promise<number>)
     tail = result.then(() => {}, () => { baseline = undefined })
     return result
   }
-  function submit(snapshot: Snapshot, revision: number, path: string | null, backup: boolean, firstSave = false) {
+  function submit(snapshot: Snapshot, revision: number, path: string | null, backup: boolean, firstSave = false, output?:Output) {
     const copy = structuredClone(snapshot)
     return enqueue(async () => {
-      check(backup || path?.toLowerCase().endsWith('.mks'), '새 .mks 파일을 지정하세요.')
+      if (output) check(path?.toLowerCase().endsWith('.'+output.kind), '.'+output.kind+' 파일을 지정하세요.')
+      else check(backup || path?.toLowerCase().endsWith('.mks'), '새 .mks 파일을 지정하세요.')
       validate(copy)
       const old = baseline?.project.id === copy.project.id ? baseline : undefined
       const written = await write({
-        project: copy.project, revision, path, backup, firstSave,
+        project: copy.project, revision, path, backup, firstSave, output,
         assetIds: [...copy.assets.keys()], maskIds: [...copy.masks.keys()],
         assets: changed(copy.assets, old?.assets), masks: changed(copy.masks, old?.masks),
       })
@@ -154,6 +162,7 @@ export function createStorage(write: (request: WriteRequest) => Promise<number>)
     })
   }
   return {
+    writeOutput: (snapshot:Snapshot,path:string,output:Output) => submit(snapshot,0,path,false,false,output),
     save: (snapshot: Snapshot, revision: number, path: string, firstSave = false) =>
       submit(snapshot, revision, path, false, firstSave),
     backup: (snapshot: Snapshot, revision: number, path: string | null) => submit(snapshot, revision, path, true),
@@ -178,7 +187,7 @@ export function createStorage(write: (request: WriteRequest) => Promise<number>)
   }
 }
 
-export const { save, backup, open } = createStorage(request => invoke<number>('write_project', {request}))
+export const { save, backup, open, writeOutput } = createStorage(request => invoke<number>('write_project', {request}))
 
 export type RecoveryCopy = Snapshot & { modified: number }
 

@@ -1,4 +1,6 @@
 pub mod archive;
+pub mod atlas;
+pub mod export;
 pub mod images;
 pub mod recovery;
 
@@ -14,6 +16,7 @@ type Encoded = BTreeMap<String, String>;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WriteRequest {
+    output: Option<export::Output>,
     project: Value,
     revision: u64,
     path: Option<PathBuf>,
@@ -51,7 +54,10 @@ impl WriteRequest {
             assets: update(old.assets, self.asset_ids, self.assets)?,
             masks: update(old.masks, self.mask_ids, self.masks)?,
         };
-        if self.backup {
+        if let Some(output) = self.output {
+            let path = self.path.ok_or_else(|| invalid("내보낼 파일을 지정하세요."))?;
+            export::write_output(&next, &path, &output).map_err(invalid)?;
+        } else if self.backup {
             next.origin = self.path;
             recovery::backup(root, &next)?;
         } else {

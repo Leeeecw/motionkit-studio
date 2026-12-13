@@ -20,6 +20,7 @@
     "react-dom": "^19"
   },
   "devDependencies": {
+    "@esotericsoftware/spine-core": "4.2",
     "@napi-rs/canvas": "1.2.1",
     "@tauri-apps/cli": "^2",
     "@types/node": "^24",

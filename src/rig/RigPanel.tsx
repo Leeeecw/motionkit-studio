@@ -149,6 +149,7 @@ export function RigPanel({ snapshot, selected, slotId, select, switchMode, edit,
         <section>
           <label>연결 뼈<select aria-label="연결 뼈" value={slot.boneId} disabled={slot.locked}
             onChange={e => edit({type:'bind',id:slot.id,boneId:e.target.value})}>
+            {!byId.has(slot.boneId) && <option value={slot.boneId} disabled>연결할 뼈 선택</option>}
             {bones.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select></label>
           <div className="rig-modes">
