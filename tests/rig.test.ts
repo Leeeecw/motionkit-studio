@@ -43,6 +43,33 @@ it('preserves setup corners', () => {
   }
 })
 
+it('rejects a pivot edit that would shift a default effect anchor', () => {
+  const s = { project: createProject(), assets: new Map(), masks: new Map() }
+  const saved = structuredClone(s.project)
+  expect(() => previewRig(s, { type: 'pivot', id: 'eye_anchor', x: 7, y: 2 })).toThrow(/효과/)
+  expect(s.project).toEqual(saved)
+})
+
+it('compares animated paths of drawing-free descendants after a pivot edit', () => {
+  const s = scene()
+  s.project.slots = []
+  s.project.clips[2].tracks['c.r'] = [
+    { frame: 0, value: 0, curve: 'hold' }, { frame: 12, value: 90, curve: 'linear' },
+  ]
+  const result = previewRig(s, { type: 'pivot', id: 'c', x: 35, y: 10 })
+  expect(result.after.bones.g.world.tx).toBeCloseTo(result.before.bones.g.world.tx)
+  expect(result.affected).toEqual(['attack_heavy'])
+  expect(result.frames.get('attack_heavy')).toBe(12)
+})
+
+it('includes an event-only clip when moving its effect anchor', () => {
+  const s = { project: createProject(), assets: new Map(), masks: new Map() }
+  s.project.clips[3].events.push({ id: 'eyes', name: 'cast_eyes_start', time: 0.3 })
+  const result = previewRig(s, { type: 'transform', id: 'eye_anchor', values: { x: 33 } })
+  expect(result.after.slots.eye_attach_slot.anchor.x).toBe(33)
+  expect(result.affected).toEqual(['cast'])
+})
+
 it('previews changed keyed motion, including later frames, without writing keys or setup', () => {
   const s = scene(), saved = structuredClone(s.project)
   const result = previewRig(s, { type: 'parent', id: 'c', parentId: 'p' })

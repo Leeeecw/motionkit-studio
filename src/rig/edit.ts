@@ -99,6 +99,9 @@ export function draftRig(s: Snapshot, edit: RigEdit, pose: Pose): Snapshot {
       case 'pivot': {
         const parent = bone.parentId === null ? null : pose.bones[bone.parentId].world
         const dx = edit.x - bone.x, dy = edit.y - bone.y
+        if ((dx || dy) && slots.some(slot => slot.kind === 'effect' && slot.boneId === bone.id)) {
+          throw new Error('효과 슬롯은 뼈의 중심에 고정됩니다. 효과 위치를 옮기려면 변형 도구를 사용하세요.')
+        }
         const offset = inverse(pose, bone.id).vector(
           parent ? parent.a*dx + parent.c*dy : dx, parent ? parent.b*dx + parent.d*dy : dy)
         bones[i] = { ...bone, x: edit.x, y: edit.y }
@@ -126,11 +129,12 @@ function distance(a: Point, b: Point) {
 
 function changed(before: Pose, after: Pose, edit: RigEdit) {
   if (edit.type === 'order') return true
-  if (edit.type === 'transform' || edit.type === 'parent') {
-    const a = before.bones[edit.id].world, b = after.bones[edit.id].world
+  // The pivot itself moves by design. Descendants can change paths even without slots.
+  for (const id of Object.keys(before.bones)) {
+    if (edit.type === 'pivot' && id === edit.id) continue
+    const a = before.bones[id].world, b = after.bones[id].world
     if (Math.hypot(a.tx-b.tx, a.ty-b.ty, a.a-b.a, a.b-b.b, a.c-b.c, a.d-b.d) > 1e-7) return true
   }
-  // A pivot shift alone changes the bone origin but preserves attached artwork.
   return Object.entries(before.slots).some(([id, slot]) => {
     const next = after.slots[id]
     return slot.corners.length
@@ -148,6 +152,9 @@ export function previewRig(s: Snapshot, edit: RigEdit): RigPreview {
   }
   if (edit.type === 'parent' || edit.type === 'pivot') {
     for (const [id, slot] of Object.entries(before.slots)) {
+      if (!slot.corners.length && !(distance(slot.anchor,after.slots[id].anchor) <= 0.1)) {
+        throw new Error('효과 위치를 유지할 수 없습니다. 뼈의 배율을 확인하세요.')
+      }
       if (slot.corners.some((p,i) => !(distance(p,after.slots[id].corners[i]) <= 0.1))) {
         throw new Error('그림 위치를 유지할 수 없습니다. 뼈의 배율을 확인하세요.')
       }
@@ -156,7 +163,10 @@ export function previewRig(s: Snapshot, edit: RigEdit): RigPreview {
   const frames = new Map<string, number>()
   if (next !== s && ['transform','pivot','parent','bind','order'].includes(edit.type)) {
     for (const clip of s.project.clips) {
-      if (!Object.values(clip.tracks).some(keys => keys.length)) continue
+      if (!Object.values(clip.tracks).some(keys => keys.length)) {
+        if (clip.events.length && changed(before, after, edit)) frames.set(clip.id, 0)
+        continue
+      }
       for (let frame = 0; frame <= clip.endFrame; frame++) {
         if (!changed(sample(s.project,clip.id,frame), sample(next.project,clip.id,frame), edit)) continue
         frames.set(clip.id, frame)
