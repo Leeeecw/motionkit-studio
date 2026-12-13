@@ -139,8 +139,26 @@ export function createStorage(write: (request: WriteRequest) => Promise<number>)
   // across Save As, recovery writes and document switches.
   let baseline: Snapshot | undefined
   let tail = Promise.resolve()
+  let pending = 0
+  let active = 0
+  const listeners = new Set<() => void>()
+  function notify() {
+    for (const listener of listeners) listener()
+  }
   function enqueue<T>(operation: () => Promise<T>) {
-    const result = tail.then(operation)
+    pending++
+    notify()
+    const result = tail.then(async () => {
+      pending--
+      active++
+      notify()
+      try {
+        return await operation()
+      } finally {
+        active--
+        notify()
+      }
+    })
     tail = result.then(() => {}, () => { baseline = undefined })
     return result
   }
@@ -184,10 +202,17 @@ export function createStorage(write: (request: WriteRequest) => Promise<number>)
       baseline = structuredClone(snapshot)
       return snapshot
     }),
+    status: () => ({ pending, active }),
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
   }
 }
 
-export const { save, backup, open, writeOutput } = createStorage(request => invoke<number>('write_project', {request}))
+export const {
+  save, backup, open, writeOutput, status: storageStatus, subscribe: subscribeStorage,
+} = createStorage(request => invoke<number>('write_project', {request}))
 
 export type RecoveryCopy = Snapshot & { modified: number }
 

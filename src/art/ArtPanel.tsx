@@ -17,6 +17,9 @@ export interface Artwork {
   apply: (next: Snapshot, selected: string) => void
   move: (boneId: string, point: Point) => void
   report: (message: string) => void
+  setBusy?: (busy: boolean) => void
+  setDragging?: (dragging: boolean) => void
+  disabled?: boolean
 }
 
 interface PanelProps {
@@ -30,10 +33,14 @@ export function ArtPanel({ art, undo, redo }: PanelProps) {
   const file = useRef<HTMLInputElement>(null)
   const replace = useRef(false)
   const [busy, setBusy] = useState(false)
+  const locked = !!art.disabled
   const other = slot && partner(snapshot, slot)
   const editable = slot && !slot.locked && !snapshot.project.bones.find(b => b.id === slot.boneId)?.locked
+  useEffect(() => () => art.setBusy?.(false), [])
   async function load(image: File, replacing: boolean) {
+    if (art.disabled) return
     setBusy(true)
+    art.setBusy?.(true)
     try {
       const next = replacing && slot ? await replaceImage(snapshot, slot.id, image) : await addImage(snapshot, image)
       if (!file.current) return
@@ -43,14 +50,16 @@ export function ArtPanel({ art, undo, redo }: PanelProps) {
       report(image.name + ' · ' + String(e))
     } finally {
       setBusy(false)
+      art.setBusy?.(false)
     }
   }
   function browse(replacing: boolean) {
+    if (art.disabled) return
     replace.current = replacing
     file.current!.click()
   }
   const paste = useEffectEvent((e: ClipboardEvent) => {
-    if (busy || document.querySelector('dialog[open]') ||
+    if (busy || art.disabled || document.querySelector('dialog[open]') ||
       (e.target instanceof Element && e.target.closest('input,textarea,[contenteditable]'))) return
     const image = Array.from(e.clipboardData?.files ?? []).find(f => f.type.startsWith('image/'))
     if (!image) return
@@ -68,18 +77,18 @@ export function ArtPanel({ art, undo, redo }: PanelProps) {
       e.target.value = ''
     }} />
     <div>
-      <button className="art-add" disabled={busy} title="그림 가져오기 · 붙여넣기 (Ctrl+V)" onClick={() => browse(false)}>
+      <button className="art-add" disabled={busy || locked} title="그림 가져오기 · 붙여넣기 (Ctrl+V)" onClick={() => browse(false)}>
         <ImagePlus />{busy ? '읽는 중…' : '그림 추가'}
       </button>
       <button title="실행 취소 (Ctrl+Z)" disabled={!undo} onClick={undo}><Undo2 /></button>
       <button title="다시 실행 (Ctrl+Y)" disabled={!redo} onClick={redo}><Redo2 /></button>
     </div>
     <div>
-      <button title="올가미로 파츠 분리" disabled={!editable} aria-pressed={tool === 'lasso'} onClick={() => choose('lasso')}><Lasso /></button>
-      <button title="브러시로 영역 추가" disabled={!editable || !other} aria-pressed={tool === 'brush'} onClick={() => choose('brush')}><Brush /></button>
-      <button title="지우개로 영역 반환" disabled={!editable || !other} aria-pressed={tool === 'erase'} onClick={() => choose('erase')}><Eraser /></button>
-      <button title="파츠 이동" disabled={!editable} aria-pressed={tool === 'move'} onClick={() => choose('move')}><Move /></button>
-      <button title="파츠 그림 교체" disabled={busy || !editable} onClick={() => browse(true)}><ImageUp /></button>
+      <button title="올가미로 파츠 분리" disabled={!editable || locked} aria-pressed={tool === 'lasso'} onClick={() => choose('lasso')}><Lasso /></button>
+      <button title="브러시로 영역 추가" disabled={!editable || !other || locked} aria-pressed={tool === 'brush'} onClick={() => choose('brush')}><Brush /></button>
+      <button title="지우개로 영역 반환" disabled={!editable || !other || locked} aria-pressed={tool === 'erase'} onClick={() => choose('erase')}><Eraser /></button>
+      <button title="파츠 이동" disabled={!editable || locked} aria-pressed={tool === 'move'} onClick={() => choose('move')}><Move /></button>
+      <button title="파츠 그림 교체" disabled={busy || !editable || locked} onClick={() => browse(true)}><ImageUp /></button>
     </div>
     {(tool === 'brush' || tool === 'erase') && <label>
       <input type="range" aria-label="브러시 반경" min={1} max={100} value={radius}
@@ -119,10 +128,12 @@ export function ArtOverlay({ art, pose, x, y, scale, preview }: OverlayProps) {
   }, [bytes])
   useEffect(() => {
     drag.current = null
+    art.setDragging?.(false)
     setPath([])
     setCursor(undefined)
     preview?.()
   }, [snapshot, slot, tool])
+  useEffect(() => () => art.setDragging?.(false), [])
   if (!tool || !slot) return null
   const { width, height } = sourceSize(snapshot, slot)
   const m = pose.bones[slot.boneId].world
@@ -136,6 +147,7 @@ export function ArtOverlay({ art, pose, x, y, scale, preview }: OverlayProps) {
 
   function cancel() {
     drag.current = null
+    art.setDragging?.(false)
     setPath([])
     preview?.()
   }
@@ -149,6 +161,7 @@ export function ArtOverlay({ art, pose, x, y, scale, preview }: OverlayProps) {
     if (!current || current.pointer !== e.pointerId || current.snapshot !== snapshot) return
     if (finish) {
       drag.current = null
+      art.setDragging?.(false)
       preview?.()
       setPath([])
     }
@@ -182,9 +195,10 @@ export function ArtOverlay({ art, pose, x, y, scale, preview }: OverlayProps) {
   return <>
     <svg className={'art-overlay ' + tool} width="100%" height="100%"
       onPointerDown={e => {
-        if (e.button !== 0 || drag.current) return
+        if (art.disabled || e.button !== 0 || drag.current) return
         e.currentTarget.setPointerCapture(e.pointerId)
         drag.current = { pointer: e.pointerId, points: [], start: { x: e.clientX, y: e.clientY }, snapshot }
+        art.setDragging?.(true)
         trace(e, false)
       }}
       onPointerMove={e => trace(e, false)} onPointerUp={e => trace(e, true)}
