@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type PointerEvent } from 'react'
 import { Brush, Eraser, ImagePlus, ImageUp, Lasso, Move, Redo2, Undo2, X } from 'lucide-react'
 import type { Point, Pose } from '../animation/pose'
 import type { ArtSlot, Snapshot } from '../project/model'
@@ -49,18 +49,18 @@ export function ArtPanel({ art, undo, redo }: PanelProps) {
     replace.current = replacing
     file.current!.click()
   }
+  const paste = useEffectEvent((e: ClipboardEvent) => {
+    if (busy || document.querySelector('dialog[open]') ||
+      (e.target instanceof Element && e.target.closest('input,textarea,[contenteditable]'))) return
+    const image = Array.from(e.clipboardData?.files ?? []).find(f => f.type.startsWith('image/'))
+    if (!image) return
+    e.preventDefault()
+    void load(image, false)
+  })
   useEffect(() => {
-    function paste(e: ClipboardEvent) {
-      if (busy || document.querySelector('dialog[open]') ||
-        (e.target instanceof Element && e.target.closest('input,textarea,[contenteditable]'))) return
-      const image = Array.from(e.clipboardData?.files ?? []).find(f => f.type.startsWith('image/'))
-      if (!image) return
-      e.preventDefault()
-      void load(image, false)
-    }
     window.addEventListener('paste', paste)
     return () => window.removeEventListener('paste', paste)
-  })
+  },[])
   return <div className="art-tools">
     <input hidden ref={file} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
       const image = e.target.files?.[0]

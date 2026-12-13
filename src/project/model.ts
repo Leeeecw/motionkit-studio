@@ -64,6 +64,7 @@ export interface Clip {
   id: string
   name: string
   gameName?: string
+  exportEnabled?: boolean // Older documents enable clips with a game name.
   endFrame: number
   tracks: Record<string, Keyframe[]> // boneId.channel
   events: ClipEvent[]

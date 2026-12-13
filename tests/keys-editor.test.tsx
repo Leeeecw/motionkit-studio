@@ -1,0 +1,151 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, it, vi } from 'vitest'
+import App from '../src/App'
+
+vi.mock('pixi.js', async importOriginal => ({
+  ...await importOriginal<typeof import('pixi.js')>(),
+  autoDetectRenderer: async () => ({
+    canvas: document.createElement('canvas'), resize() {}, render() {}, destroy() {},
+  }),
+}))
+
+async function editor(run: () => Promise<void>) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<App />))
+    await run()
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+}
+
+const button = (title:string) => document.querySelector<HTMLButtonElement>('button[title^="' + title + '"]')
+const click = (title:string) => act(async () => {
+  expect(button(title)?.disabled,title).toBe(false)
+  button(title)!.click()
+})
+const field = (label:string) => document.querySelector<HTMLInputElement>('input[aria-label="' + label + '"]')!
+const enter = (label:string, value:string) => act(async () => {
+  const el = field(label)
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value)
+  el.dispatchEvent(new Event('input',{bubbles:true}))
+  el.dispatchEvent(new KeyboardEvent('keydown',{code:'Enter', key:'Enter', bubbles:true}))
+})
+const frame = () => document.querySelector('.readout b')?.textContent
+const mark = (track:string, frame:number) => document.querySelector<HTMLButtonElement>(
+  '[data-track="' + track + '"] button[data-frame="' + frame + '"]')
+
+it('holds manual edits until explicitly recorded or cancelled, then undoes the entire pose once', () => editor(async () => {
+  await click('자동 키')
+  await enter('위치 X','18')
+  await enter('회전 °','720')
+  expect(field('위치 X').value).toBe('18')
+  expect(button('다음 프레임')?.disabled).toBe(true)
+  expect(button('뼈대 설정')?.disabled).toBe(true)
+  expect(button('저장')?.disabled).toBe(true)
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyN',ctrlKey:true}))
+    window.dispatchEvent(new KeyboardEvent('keydown',{code:'End'}))
+  })
+  expect(frame()).toBe('0')
+  expect(field('회전 °').value).toBe('720')
+  await click('임시 자세 취소')
+  expect(field('위치 X').value).toBe('5')
+  await enter('위치 X','30')
+  await enter('크기 Y','2')
+  await click('키 기록')
+  expect(mark('head.sy',0)).toBeTruthy()
+  await click('실행 취소')
+  expect(mark('head.sy',0)).toBeFalsy()
+  expect(field('위치 X').value).toBe('5')
+}))
+
+it('auto-keys numeric and direct animation edits without changing setup', () => editor(async () => {
+  await click('다음 프레임')
+  await enter('회전 °','730')
+  expect(mark('head.r',1)).toBeTruthy()
+  expect(mark('head.x',1)).toBeFalsy()
+  await click('뼈대 표시')
+  const pointer = (type:string,x:number) => act(async () => {
+    document.querySelector('.rig-handles circle:last-child')!.dispatchEvent(new PointerEvent(type,{
+      bubbles:true, pointerId:1, clientX:x, clientY:10,
+    }))
+  })
+  await pointer('pointerdown',0)
+  await pointer('pointermove',10)
+  await pointer('pointercancel',10)
+  expect(mark('head.x',1)).toBeFalsy()
+  await pointer('pointerdown',0)
+  await pointer('pointermove',12)
+  await pointer('pointerup',12)
+  expect(mark('head.x',1)).toBeTruthy()
+  await click('실행 취소')
+  expect(mark('head.x',1)).toBeFalsy()
+  expect(field('회전 °').value).toBe('730')
+  await click('뼈대 설정')
+  expect(field('위치 X').value).toBe('5')
+  await click('뼈 잠금')
+  await click('애니메이션')
+  expect(field('위치 X').disabled).toBe(true)
+}))
+
+it('selects a rectangle, moves, copies, pastes and deletes a group with one undo per action', () => editor(async () => {
+  await act(async () => mark('head.x',0)!.click())
+  await act(async () => {mark('head.r',30)!.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}))})
+  await click('선택 키 오른쪽')
+  expect(mark('head.x',1)).toBeTruthy()
+  expect(mark('head.y',31)).toBeTruthy()
+  expect(mark('head.r',1)).toBeTruthy()
+  expect(mark('body.r',1)).toBeFalsy()
+  await click('키 복사')
+  await click('동작 추가')
+  await click('키 붙여넣기')
+  expect(mark('head.x',0)).toBeTruthy()
+  expect(mark('head.r',30)).toBeTruthy()
+  await click('선택 키 삭제')
+  expect(mark('head.x',0)).toBeFalsy()
+  await click('실행 취소')
+  expect(mark('head.r',30)).toBeTruthy()
+  await click('다음 키')
+  expect(frame()).toBe('30')
+  await click('이전 키')
+  expect(frame()).toBe('0')
+}))
+
+it('excludes keys hidden by a single bone filter from edits', () => editor(async () => {
+  await click('선택한 뼈의 트랙만')
+  await act(async () => mark('head.x',0)!.click())
+  await act(async () => {
+    const el = document.querySelector<HTMLSelectElement>('select[aria-label="애니메이션 뼈"]')!
+    el.value = 'body'
+    el.dispatchEvent(new Event('change',{bubbles:true}))
+  })
+  expect(button('선택 키 삭제')?.disabled).toBe(true)
+}))
+
+it('keeps Lumi attack intact after length conflicts, then applies settings in one undo step', () => editor(async () => {
+  await act(async () => document.querySelectorAll<HTMLButtonElement>('.clips button')[1].click())
+  await click('동작 설정')
+  await enter('종료 프레임','20')
+  await click('동작 변경 적용')
+  expect(document.querySelector('dialog[open] [role="alert"]')?.textContent).toContain('26')
+  await click('동작 변경 취소')
+  expect(mark('head.r',26)).toBeTruthy()
+  await click('동작 설정')
+  await enter('표시 이름','검술')
+  await enter('종료 프레임','52')
+  await click('동작 변경 적용')
+  expect(document.querySelector('.clips [aria-pressed="true"]')?.textContent).toContain('검술')
+  await click('끝으로')
+  expect(frame()).toBe('52')
+  await click('실행 취소')
+  expect(frame()).toBe('26')
+  expect(document.querySelector('.clips [aria-pressed="true"]')?.textContent).toContain('기본 공격')
+}))

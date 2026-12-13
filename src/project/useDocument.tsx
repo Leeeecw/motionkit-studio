@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { message, open as pick, save as destination } from '@tauri-apps/plugin-dialog'
@@ -11,7 +11,7 @@ import './files.css'
 
 const format = { name: 'MotionKit Studio', extensions: ['mks'] }
 
-export function useDocument(onOpen: (snapshot: Snapshot) => void) {
+export function useDocument(onOpen: (snapshot: Snapshot) => void, posing = false) {
   const [doc, setDoc] = useState(() => documentFor(importLegacy(lumi)))
   const current = useRef(doc)
   const active = useRef<'switch' | 'save' | null>(null)
@@ -109,10 +109,16 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void) {
     })
   }
 
+  const hasPose = useEffectEvent(() => posing)
   useEffect(() => {
     if (!isTauri()) return
     const app = getCurrentWindow()
     const listen = app.onCloseRequested(event => {
+      if (hasPose()) {
+        event.preventDefault()
+        setError('임시 자세를 기록하거나 취소한 후 닫아 주세요.')
+        return
+      }
       if (!active.current && !current.current.dirty) return
       event.preventDefault()
       void command(async () => { if (await leave()) await app.destroy() })
@@ -135,21 +141,21 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void) {
     }
   }, [])
 
+  const shortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (!event.ctrlKey || event.altKey || event.isComposing) return
+    const action = event.code
+    if (!['KeyS', 'KeyO', 'KeyN'].includes(action)) return
+    event.preventDefault()
+    if (event.repeat || posing || copies.length || document.querySelector('dialog[open]')) return
+    if (action === 'KeyS') void store(event.shiftKey)
+    else void switchTo(action === 'KeyN' ? 'new' : 'open')
+  })
   useEffect(() => {
-    function shortcut(event: KeyboardEvent) {
-      if (!event.ctrlKey || event.altKey || event.isComposing || copies.length) return
-      const action = event.code
-      if (!['KeyS', 'KeyO', 'KeyN'].includes(action)) return
-      event.preventDefault()
-      if (event.repeat) return
-      if (action === 'KeyS') void store(event.shiftKey)
-      else void switchTo(action === 'KeyN' ? 'new' : 'open')
-    }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  })
+  },[])
   return {
-    ...doc, busy: !!busy, switching: busy === 'switch', commit, switchTo, store,
+    ...doc, busy: !!busy || posing, switching: busy === 'switch' || posing, posing, commit, switchTo, store,
     error, clearError: () => setError(''), copies, dismiss: () => setCopies([]),
   }
 }
@@ -162,7 +168,7 @@ export function FileControls({ file }: {file: ReturnType<typeof useDocument>}) {
   }, [file.copies])
   return <>
     <span role="status" className={'save-state' + (file.dirty ? ' dirty' : '')}>
-      {file.busy ? '처리 중…' : file.dirty ? '● 미저장' : file.path ? '저장됨' : ''}
+      {file.posing ? '임시 자세' : file.busy ? '처리 중…' : file.dirty ? '● 미저장' : file.path ? '저장됨' : ''}
     </span>
     <span className="grow" />
     <nav className="files" aria-label="프로젝트">

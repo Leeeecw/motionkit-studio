@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Clapperboard, Film, Keyboard, Layers3, Scan, Search, Sparkles, X } from 'lucide-react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { Bone, DiamondPlus, Keyboard, Layers3, Search, X } from 'lucide-react'
 import { ArtPanel, type Artwork } from './art/ArtPanel'
 import { History } from './project/history'
 import { sample, type Pose } from './animation/pose'
 import { FileControls, useDocument } from './project/useDocument'
-import { FPS, type Project, type Snapshot } from './project/model'
+import { type Project, type Snapshot, type Transform } from './project/model'
 import { Stage } from './stage/Stage'
 import { loopFrame } from './stage/preview'
-import { PreviewTimeline } from './stage/PreviewTimeline'
+import { Timeline } from './timeline/Timeline'
+import { ClipPanel, conflictMessage } from './timeline/ClipPanel'
+import { editClip, type ClipEdit } from './timeline/edit'
+import { TransformFields } from './rig/TransformControls'
 import { RigPanel } from './rig/RigPanel'
 import { previewRig, type RigEdit, type RigPreview } from './rig/edit'
 
@@ -46,19 +49,6 @@ function Parts({ snapshot, selected, select, children }: {
   </aside>
 }
 
-function Inspector({ project, pose, selected }: { project: Project, pose: Pose, selected: string }) {
-  const bone = project.bones.find(b => b.id === selected)
-  if (!bone) return null
-  const { x, y, r } = pose.bones[selected].local
-  return <section className="inspector">
-    <h2><Scan /><span className="truncate">{bone.name}</span><small>로컬 좌표</small></h2>
-    <div className="properties">
-      <span>X <b>{+x.toFixed(1)}</b></span><span>Y <b>{+y.toFixed(1)}</b></span>
-      <span>회전 <b>{+r.toFixed(1)}°</b></span>
-    </div>
-  </section>
-}
-
 function Shortcuts() {
   return <details className="shortcuts" onBlur={e => {
     if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false
@@ -70,6 +60,9 @@ function Shortcuts() {
       <p>그림 붙여넣기 <kbd>Ctrl+V</kbd></p>
       <p>실행 취소 · 다시 실행 <kbd>Ctrl+Z · Ctrl+Y</kbd></p>
       <p>그림 도구 닫기 <kbd>Esc</kbd></p>
+      <p>키 추가 선택 · 범위 <kbd>Ctrl · Shift</kbd></p>
+      <p>여러 키 이동 <kbd>선택 후 드래그</kbd></p>
+      <p>뼈 이동 · 회전 <kbd>뼈대 표시 켜기</kbd></p>
       <p>다른 이름으로 저장 <kbd>Ctrl+Shift+S</kbd></p>
       <p>재생 · 일시 정지 <kbd>Space</kbd></p>
       <p>이전 · 다음 프레임 <kbd>← &nbsp; →</kbd></p>
@@ -82,6 +75,9 @@ function Shortcuts() {
 }
 
 export default function App() {
+  const [manual,setManual] = useState<Project>()
+  const [auto,setAuto] = useState(true)
+  const [drag,setDrag] = useState<{base:Pose,pose:Pose}>()
   const file = useDocument(next => {
     setHistory(new History(next))
     setSetup(false)
@@ -93,7 +89,7 @@ export default function App() {
     setClipId(next.project.clips[0].id)
     setPlay(null)
     setFrame(0)
-  })
+  },!!manual)
   const { snapshot } = file
   const [history, setHistory] = useState(() => new History(snapshot))
   const [tool, setTool] = useState<Artwork['tool']>(null)
@@ -109,7 +105,10 @@ export default function App() {
   const [frame, setFrame] = useState(0)
   const [play, setPlay] = useState<{ from: number, start: number } | null>(null)
   const stageClip = tool === 'move' ? null : clipId
-  const pose = useMemo(() => sample(project, stageClip, frame), [project, stageClip, frame])
+  const base = useMemo(() => sample(manual ?? project, stageClip, frame), [manual, project, stageClip, frame])
+  const pose = drag?.base === base ? drag.pose : base
+  const bone = project.bones.find(b => b.id === selected)
+  const canPose = !!bone && !bone.locked && !play && !tool && (!file.switching || !!manual)
   const parts = project.slots.filter(s => s.kind === 'art')
   const slot = parts.find(s => s.id === slotId) ?? parts.find(s => s.boneId === selected)
 
@@ -120,6 +119,8 @@ export default function App() {
   }
 
   function select(id: string, part?: string) {
+    if (manual) return
+    setDrag(undefined)
     setSelected(id)
     setSlotId(part)
     setTool(null)
@@ -127,6 +128,7 @@ export default function App() {
   }
 
   function switchMode() {
+    if (manual) return
     setPlay(null)
     setTool(null)
     setArtError('')
@@ -192,19 +194,62 @@ export default function App() {
   }
 
   function seek(next: number) {
+    if (manual) return
+    setDrag(undefined)
     setTool(null)
     setPlay(null)
     setFrame(Math.max(0, Math.min(clip.endFrame, next)))
   }
 
   function choose(id: string) {
+    if (manual) return
     seek(0)
     setClipId(id)
   }
 
   function toggle() {
+    if (manual) return
+    setDrag(undefined)
     setTool(null)
     setPlay(play ? null : { from: frame, start: performance.now() })
+  }
+
+  function applyClips(next: Project) {
+    if (manual || history.current !== snapshot) return
+    const current = next.clips.length > project.clips.length ? next.clips.at(-1)!
+      : next.clips.find(c => c.id === clipId) ?? next.clips[0]
+    setClipId(current.id)
+    seek(current.id === clipId ? Math.min(current.endFrame,frame) : 0)
+    setArtError('')
+    commit({...snapshot,project:next})
+    return current
+  }
+
+  function edit(action:ClipEdit) {
+    if (manual) return
+    const result = editClip(project,clipId,action)
+    if (result.error) {
+      setArtError(conflictMessage(result))
+      return
+    }
+    return applyClips(result.project)
+  }
+
+  function transform(values?:Partial<Transform>, preview = false) {
+    if (!values || !canPose) return setDrag(undefined)
+    const result = editClip(manual ?? project,clipId,{type:'record',frame,boneId:selected,values})
+    if (result.error) return setArtError(conflictMessage(result))
+    setArtError('')
+    if (preview) setDrag({base,pose:sample(result.project,clipId,frame)})
+    else if (auto) applyClips(result.project)
+    else setManual(result.project)
+  }
+
+  function finishPose(record:boolean) {
+    if (record && manual) commit({...snapshot,project:manual})
+    setManual(undefined)
+    setDrag(undefined)
+    setArtError('')
   }
 
   useEffect(() => {
@@ -219,10 +264,13 @@ export default function App() {
     return () => cancelAnimationFrame(request)
   }, [play, clip.endFrame])
 
-  useEffect(() => {
-    function shortcut(e: KeyboardEvent) {
+  const shortcut = useEffectEvent((e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]') || e.altKey || e.metaKey || e.isComposing ||
           (e.target instanceof Element && e.target.closest('input,textarea,select,summary,[contenteditable]'))) return
+      if (manual) {
+        if (e.code === 'Escape') finishPose(false)
+        return
+      }
       if (pending) {
         if (e.code === 'Escape') setPending(undefined)
         return
@@ -245,23 +293,24 @@ export default function App() {
         default: return
       }
       e.preventDefault()
-    }
+  })
+  useEffect(() => {
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  })
+  },[])
 
   return <main className={'editor' + (setup ? pending ? ' rig-comparing' : ' rig-editing' : '')}>
     <header>
       <h1><img src="/mark.svg" alt="" />MotionKit <span>Studio</span></h1>
       <span className="divider" />
-      <input disabled={!!pending} className="project-name truncate" aria-label="프로젝트 이름" placeholder="프로젝트 이름"
+      <input disabled={!!pending || !!manual} className="project-name truncate" aria-label="프로젝트 이름" placeholder="프로젝트 이름"
         title={file.path ?? '프로젝트 이름 변경'} value={project.name}
         onChange={e => commit({ ...snapshot, project: { ...project, name: e.target.value } })}
         onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
       <FileControls file={file} />
       <Shortcuts />
     </header>
-    {artError && <div role="alert" className="art-error">{artError}
+    {artError && <div role="alert" className="art-error"><span>{artError}</span>
       <button title="닫기" onClick={() => setArtError('')}><X /></button>
     </div>}
     {setup ? <RigPanel {...{snapshot,selected,slotId,select,switchMode,pending,undo,redo}}
@@ -269,21 +318,26 @@ export default function App() {
       report={setArtError} /> : <>
     <Parts key={project.id} snapshot={snapshot} selected={slot?.id ?? ''} select={id =>
       select(parts.find(s => s.id === id)!.boneId, id)}>
-      <ArtPanel {...{ art, undo, redo }} />
+      {manual ? <p className="pose-tip">임시 자세를 키로 기록하거나 취소하세요.</p> : <ArtPanel {...{ art, undo, redo }} />}
     </Parts>
-    <Stage {...{ snapshot, pose, selected, frame, art, select, switchMode }} clipId={stageClip} />
-    <aside className="right">
-      <div className="bar"><h2><Clapperboard />동작</h2><span className="count">{project.clips.length}</span></div>
-      <div className="list clips grow">
-        {project.clips.map(c => <button key={c.id} aria-pressed={c === clip} onClick={() => choose(c.id)}>
-          {c === clip ? <Sparkles /> : <Film />}
-          <span className="truncate">{c.name}</span>
-          <small>{(c.endFrame / FPS).toFixed(2)}초</small>
-        </button>)}
-      </div>
-      <Inspector project={project} pose={pose} selected={selected} />
-    </aside>
-    <PreviewTimeline {...{ project, clip, selected, frame, seek, toggle, select }} playing={!!play} />
+    <Stage {...{ snapshot, pose, selected, frame, art }} clipId={stageClip}
+      select={manual ? undefined : select} switchMode={manual ? undefined : switchMode}
+      controls={canPose ? {bone,pose:base,preview:values => transform(values,true),change:transform,report:setArtError} : undefined} />
+    <ClipPanel {...{project,clip,choose,edit}} disabled={!!manual} apply={applyClips}>
+      {bone && <section className="inspector pose-fields">
+        <h2><Bone /><select aria-label="애니메이션 뼈" value={selected} disabled={!!manual} onChange={e => select(e.target.value)}>
+          {project.bones.map(b => <option key={b.id} value={b.id}>{b.name}{b.locked ? ' · 잠김' : ''}</option>)}
+        </select></h2>
+        <TransformFields key={selected} value={pose.bones[selected].local} disabled={!canPose} change={transform} />
+        <div className="pose-buttons">
+          {manual ? <button title="임시 자세 취소 (Esc)" onClick={() => finishPose(false)}><X />취소</button>
+            : <button title="자동 키" aria-pressed={auto} onClick={() => setAuto(!auto)}>자동 키 {auto ? '켬' : '끔'}</button>}
+          <button title="키 기록" disabled={!canPose} onClick={() => manual ? finishPose(true)
+            : edit({type:'record',frame,boneId:selected,values:base.bones[selected].local})}><DiamondPlus />키 기록</button>
+        </div>
+      </section>}
+    </ClipPanel>
+    <Timeline key={'timeline-' + project.id} {...{ project, clip, selected, frame, seek, toggle, select, edit }} disabled={!!manual} playing={!!play} />
     </>}
   </main>
 }

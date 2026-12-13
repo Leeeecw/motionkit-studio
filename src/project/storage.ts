@@ -67,6 +67,7 @@ export function validate({project: p, assets, masks}: Snapshot) {
   for (const c of p.clips) {
     check(Number.isSafeInteger(c.endFrame) && c.endFrame > 0)
     check(c.gameName === undefined || typeof c.gameName === 'string')
+    check(c.exportEnabled === undefined || typeof c.exportEnabled === 'boolean')
     check(typeof c.tracks === 'object' && c.tracks && !Array.isArray(c.tracks))
     for (const [track, keys] of Object.entries(c.tracks)) {
       const split = track.lastIndexOf('.')

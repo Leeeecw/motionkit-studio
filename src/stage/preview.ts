@@ -10,7 +10,10 @@ export function clipBounds(project: Project, clipId: string | null) {
   const end = project.clips.find(c => c.id === clipId)?.endFrame ?? 0
   const visible = project.slots.filter(s => s.kind === 'art' && !s.hidden)
   let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity
-  for (let frame = 0; frame <= end; frame++) {
+  // Limit automatic framing work for long clips. Playback still samples exact poses.
+  const steps = Math.min(end,1000)
+  for (let i = 0; i <= steps; i++) {
+    const frame = steps === end ? i : Math.round(i / steps * end)
     const pose = sample(project, clipId, frame)
     for (const slot of visible) {
       for (const p of pose.slots[slot.id].corners) {

@@ -211,15 +211,15 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
 
   return <section className="stage" aria-label="미리보기">
     <div className="bar">
-      {switchMode || setup ? <div className="rig-modes">
-        <button aria-pressed={!!setup} disabled={setup && !switchMode} title="뼈대 설정"
+      {switchMode || setup || art ? <div className="rig-modes">
+        <button aria-pressed={!!setup} disabled={!switchMode} title="뼈대 설정"
           onClick={setup ? undefined : switchMode}><Bone />뼈대 설정</button>
         <button aria-pressed={!setup} disabled={!switchMode} title="애니메이션"
           onClick={setup ? switchMode : undefined}><Clapperboard />애니메이션</button>
       </div> : <h2><Monitor />미리보기</h2>}
       <span className="grow" />
       <button title="격자 표시" aria-pressed={grid} onClick={() => setGrid(!grid)}><Grid2X2 /></button>
-      <button title="뼈대 표시" aria-pressed={rig} onClick={() => setRig(!rig)}><Bone /></button>
+      <button title="뼈대 표시 · 선택한 뼈 이동과 회전" aria-pressed={rig} onClick={() => setRig(!rig)}><Bone /></button>
       <span className="divider" />
       <button title="축소" onClick={() => magnify(0.8)}><Minus /></button>
       <span className="zoom number">{Math.round(scale * 100)}%</span>
