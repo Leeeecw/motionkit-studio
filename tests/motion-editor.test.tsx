@@ -105,6 +105,31 @@ it('seeks an exact integer event without rounding its seconds up to the next fra
   expect(input('이벤트 프레임').value).toBe('31')
 })
 
+it('seeks and activates stretched frame 18 and starts a new effect after the simultaneous clear', async () => {
+  await click('동작 추가')
+  for (const name of ['attack_slash_start','clear_vfx']) {
+    await click('효과 이벤트')
+    await choose('이벤트 종류',name)
+    await enter('이벤트 프레임','12')
+    await click('이벤트 적용')
+  }
+  await click('동작 설정')
+  await enter('종료 프레임','45')
+  await choose('길이 변경','stretch')
+  await click('동작 변경 적용')
+  await click('일반 공격 · 18프레임')
+  expect(frame()).toBe('18')
+  expect(input('이벤트 프레임').value).toBe('18')
+  expect(find('[data-effect="attack_slash_start"]')).toBeTruthy()
+  await click('이벤트 적용')
+  await click('효과 이벤트')
+  await choose('이벤트 종류','cast_eyes_start')
+  await click('이벤트 적용')
+  expect(find('[data-effect="cast_eyes_start"]')).toBeTruthy()
+  await click('다음 프레임')
+  expect(find('[data-effect="cast_eyes_start"]')).toBeTruthy()
+})
+
 it('loops the preview at half speed, compares both poses, and leaves setup and file clean', async () => {
   await choose('재생 속도','0.5')
   await click('반복과 표시')

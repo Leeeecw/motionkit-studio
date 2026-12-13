@@ -1,6 +1,6 @@
 import { FPS, type Channel, type Clip, type Curve, type EventName, type Keyframe, type Project, type Transform } from '../project/model'
 import { validCurve } from '../animation/curve'
-import { orderedEvents } from '../animation/events'
+import { eventTime, orderedEvents } from '../animation/events'
 
 export interface KeyRef { track: string, frame: number }
 export type CopiedKey = KeyRef & Keyframe
@@ -118,9 +118,9 @@ export function editClip(project: Project, clipId: string, action: ClipEdit): Ed
       }
       const duration = endFrame / FPS
       events = events.map(e => {
-        if (stretch) return {...e,time:e.time / (clip.endFrame / FPS) * duration}
-        if (e.time > duration) conflicts.push({track:'event.' + e.id,frame:e.time * FPS})
-        return e
+        const time = eventTime(stretch ? e.time / (clip.endFrame / FPS) * duration : e.time)
+        if (time > duration) conflicts.push({track:'event.' + e.id,frame:time * FPS})
+        return {...e,time}
       })
       break
     }

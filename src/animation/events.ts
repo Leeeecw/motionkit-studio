@@ -1,4 +1,5 @@
 import { FPS, type Clip, type ClipEvent, type EventName } from '../project/model'
+import { frames } from './playback'
 
 export const eventLabels = {
   clear_vfx:'초기화', attack_slash_start:'일반 공격', heavy_slash_start:'강한 공격', cast_eyes_start:'눈 효과',
@@ -6,8 +7,17 @@ export const eventLabels = {
 export type Effect = Exclude<EventName,'clear_vfx'>
 export const slotFor = (name:Effect) => name === 'cast_eyes_start' ? 'eye_attach_slot' : 'slash_mesh'
 
+// Preserve subframe seconds exactly, including those in imported projects.
+export function eventTime(seconds:number) {
+  const frame = frames(seconds)
+  return Number.isInteger(frame) ? frame/FPS : seconds
+}
+
 export function orderedEvents(events:ClipEvent[]) {
-  return [...events].sort((a,b) => a.time-b.time ||
+  return events.map(event => {
+    const time = eventTime(event.time)
+    return time === event.time ? event : {...event,time}
+  }).sort((a,b) => a.time-b.time ||
     Number(b.name === 'clear_vfx') - Number(a.name === 'clear_vfx'))
 }
 

@@ -66,6 +66,20 @@ it('preserves keys and fractional events when a trim or rounded stretch fails', 
   expect(padded.tracks['arm.x']).toEqual([key(4,1),key(8,2)])
 })
 
+it('stretches exact event frames without accumulating fractional drift', () => {
+  const p = setup()
+  p.clips[0].endFrame = 30
+  p.clips[0].events = [
+    {id:'hit',time:0.4,name:'attack_slash_start'},
+    {id:'stop',time:0.45,name:'clear_vfx'},
+  ]
+  const stretched = editClip(p,'a',{type:'length',mode:'stretch',endFrame:45}).project
+  expect(stretched.clips[0].events.map(e => e.time)).toEqual([0.6,0.675])
+  const trimmed = editClip({...stretched,clips:[{...stretched.clips[0],events:stretched.clips[0].events.slice(0,1)}]},
+    'a',{type:'length',mode:'trim',endFrame:18})
+  expect(trimmed.error).toBeUndefined()
+})
+
 it('isolates animation edits', () => {
   const p = setup()
   const setupBefore = structuredClone(p.bones)

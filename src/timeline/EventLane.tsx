@@ -32,7 +32,7 @@ function EventEditor({clip,project,frame,select,edit,seek,initial,close}:Props &
       const name = String(values.get('name')) as EventName
       const at = Number(values.get('frame'))
       if (edit({type:'event',id:event?.id,name,frame:at})) {
-        seek(Math.ceil(at))
+        seek(Math.ceil(frames(at/FPS)))
         close()
       }
     }}>

@@ -91,6 +91,23 @@ it('clears before starting', () => {
   ])
 })
 
+it('normalizes saved stretch roundoff for activation and simultaneous clear before new starts', () => {
+  const project = createProject()
+  const clip = project.clips[0]
+  clip.events = [
+    {id:'previous',name:'heavy_slash_start',time:0.2},
+    {id:'clear',name:'clear_vfx',time:0.6000000000000001},
+    {id:'attack',name:'attack_slash_start',time:0.6000000000000001},
+    {id:'later',name:'clear_vfx',time:0.600000001},
+  ]
+  expect(eventsAt(clip,17)).toEqual(['heavy_slash_start'])
+  expect(eventsAt(clip,18)).toEqual(['attack_slash_start'])
+  const edited = editClip(project,clip.id,{type:'event',frame:18,name:'cast_eyes_start'}).project.clips[0]
+  expect(eventsAt(edited,18)).toEqual(['attack_slash_start','cast_eyes_start'])
+  expect(eventsAt(edited,19)).toEqual([])
+  expect(effectSpans(edited)).toContainEqual({name:'cast_eyes_start',start:0.6,end:0.600000001})
+})
+
 it('saves and reopens frame 12 at 0.4 seconds, preserving fractional clear times', async () => {
   const snapshot = importLegacy(lumi)
   const project = snapshot.project

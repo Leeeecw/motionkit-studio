@@ -11,11 +11,11 @@ export const defaults:Preview = {
   ground:false,groundY:0,feet:false,leftFoot:'part_legA',rightFoot:'part_legB',
 }
 
-// Undo rounding from seconds = integerFrame / FPS without quantizing subframes.
+// A stretch and a seconds/frame round-trip introduce a few floating-point errors.
 export function frames(seconds:number) {
   const raw = seconds*FPS
   const nearest = Math.round(raw)
-  return nearest/FPS === seconds ? nearest : raw
+  return Math.abs(nearest-raw) <= 4*Number.EPSILON*Math.abs(raw) ? nearest : raw
 }
 
 export function frameAt(elapsedSec:number,start:number,end:number,speed:number,from = start) {
