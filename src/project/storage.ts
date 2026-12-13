@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { importLegacy } from './legacy'
+import { validCurve } from '../animation/curve'
 import { FPS, type Project, type Snapshot } from './model'
 
 export function documentFor(snapshot: Snapshot, path: string | null = null, recovered = false) {
@@ -79,8 +80,7 @@ export function validate({project: p, assets, masks}: Snapshot) {
         check(Number.isInteger(frame) && frame > previous && frame <= c.endFrame)
         previous = frame
         check(Number.isFinite(value) && (!channel.startsWith('s') || value > 0))
-        check(typeof curve === 'string' ? ['linear','hold','ease'].includes(curve)
-          : curve.type === 'bezier' && [curve.x1,curve.y1,curve.x2,curve.y2].every(Number.isFinite))
+        check(validCurve(curve,channel.startsWith('s')), '보간 곡선이 올바르지 않습니다.')
       }
     }
     check(Array.isArray(c.events))

@@ -1,0 +1,134 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Container } from 'pixi.js'
+import App from '../src/App'
+
+let scene:Container
+vi.mock('pixi.js', async importOriginal => ({
+  ...await importOriginal<typeof import('pixi.js')>(),
+  autoDetectRenderer: async () => ({
+    canvas: document.createElement('canvas'), resize() {}, render(value:Container) { scene = value }, destroy() {},
+  }),
+}))
+const host = document.createElement('div')
+let root:ReturnType<typeof createRoot>
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root.render(<App />))
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+const find = (selector:string) => host.querySelector<HTMLButtonElement>(selector)
+const button = (title:string) => find('button[title^="' + title + '"]')
+const click = (title:string) => act(async () => {
+  expect(button(title)?.disabled,title).toBe(false)
+  button(title)!.click()
+})
+const input = (label:string) => host.querySelector<HTMLInputElement>('input[aria-label="' + label + '"]')!
+const enter = (label:string,value:string) => act(async () => {
+  const el = input(label)
+  expect(el,label).toBeTruthy()
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value)
+  el.dispatchEvent(new Event('input',{bubbles:true}))
+  el.dispatchEvent(new KeyboardEvent('keydown',{code:'Enter',key:'Enter',bubbles:true}))
+})
+const choose = (label:string,value:string) => act(async () => {
+  const el = host.querySelector<HTMLSelectElement>('select[aria-label="' + label + '"]')!
+  expect(el,label).toBeTruthy()
+  el.value = value
+  el.dispatchEvent(new Event('change',{bubbles:true}))
+})
+const frame = () => find('.readout b')?.textContent
+
+it('validates Bezier handles, updates the sampled rotation and undoes together', async () => {
+  await act(async () => find('[data-track="head.r"] button[data-frame="0"]')!.click())
+  await click('곡선 편집')
+  await click('베지어')
+  await enter('X1','0.9')
+  expect(button('곡선 적용')?.disabled).toBe(true)
+  await enter('X1','0')
+  await enter('X2','0')
+  await enter('Y1','1')
+  await enter('Y2','1')
+  await click('곡선 적용')
+  await click('다음 프레임')
+  expect(+input('회전 °').value).toBeLessThan(-3)
+  await click('실행 취소')
+  expect(+input('회전 °').value).toBeCloseTo(-0.0163,4)
+})
+
+it('edits and deletes events, previews their positions and keys the helper independently', async () => {
+  await click('기본 공격 ·')
+  await click('일반 공격 · 13프레임')
+  await enter('이벤트 프레임','12')
+  await click('이벤트 적용')
+  expect(frame()).toBe('12')
+  expect(button('일반 공격 · 12프레임')?.title).toContain('0.4초')
+  const marker = () => find('[data-effect="attack_slash_start"]')
+  expect(marker()).toBeTruthy()
+  const previous = marker()!.getAttribute('transform')
+  await click('이전 프레임')
+  expect(marker()).toBeNull()
+  await click('다음 프레임')
+  await click('효과 이벤트')
+  await click('공격 효과 위치')
+  await enter('위치 X','45')
+  expect(find('[data-track="slash_anchor.x"] button[data-frame="12"]')).toBeTruthy()
+  expect(marker()!.getAttribute('transform')).not.toBe(previous)
+  await click('효과 이벤트')
+  await choose('이벤트 종류','cast_eyes_start')
+  await click('이벤트 적용')
+  expect(find('[data-effect="cast_eyes_start"]')).toBeTruthy()
+  await click('눈 효과 · 12프레임')
+  await click('이벤트 삭제')
+  expect(find('[data-effect="cast_eyes_start"]')).toBeNull()
+  expect(marker()).toBeTruthy()
+  await click('실행 취소')
+  expect(find('[data-effect="cast_eyes_start"]')).toBeTruthy()
+})
+
+it('seeks an exact integer event without rounding its seconds up to the next frame', async () => {
+  await click('효과 이벤트')
+  await enter('이벤트 프레임','31')
+  await click('이벤트 적용')
+  await click('이전 프레임')
+  await click('일반 공격 · 31프레임')
+  expect(frame()).toBe('31')
+  expect(input('이벤트 프레임').value).toBe('31')
+})
+
+it('loops the preview at half speed, compares both poses, and leaves setup and file clean', async () => {
+  await choose('재생 속도','0.5')
+  await click('반복과 표시')
+  await enter('반복 시작','10')
+  await enter('반복 끝','20')
+  for (const name of ['이전 자세','다음 자세','바닥선','발 위치']) await act(async () => input(name).click())
+  await enter('자세 간격','2')
+  await enter('자세 불투명도','35')
+  await click('미리보기 적용')
+  expect(find('.ground-line')).toBeTruthy()
+  expect(host.querySelectorAll('.foot-marker')).toHaveLength(2)
+  expect(scene.children.filter(layer => layer.alpha === 0.35)).toHaveLength(2)
+  let tick:FrameRequestCallback
+  vi.spyOn(performance,'now').mockReturnValue(1000)
+  vi.stubGlobal('requestAnimationFrame',(callback:FrameRequestCallback) => { tick = callback; return 1 })
+  await click('재생 (')
+  await act(async () => tick(2000))
+  expect(frame()).toBe('15')
+  await act(async () => tick(3000))
+  expect(frame()).toBe('10')
+  await click('끝으로')
+  expect(frame()).toBe('60')
+  expect(find('.save-state.dirty')).toBeNull()
+  await click('뼈대 설정')
+  expect(find('.ground-line')).toBeNull()
+  expect(scene.children.filter(layer => layer.alpha === 0.35)).toHaveLength(0)
+})

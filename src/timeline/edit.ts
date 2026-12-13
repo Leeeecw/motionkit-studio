@@ -1,9 +1,14 @@
-import { FPS, type Channel, type Clip, type Keyframe, type Project, type Transform } from '../project/model'
+import { FPS, type Channel, type Clip, type Curve, type EventName, type Keyframe, type Project, type Transform } from '../project/model'
+import { validCurve } from '../animation/curve'
+import { orderedEvents } from '../animation/events'
 
 export interface KeyRef { track: string, frame: number }
 export type CopiedKey = KeyRef & Keyframe
 export interface EditResult { project: Project, conflicts: KeyRef[], error?: string }
 export type ClipEdit =
+  | { type:'curve', track:string, frame:number, curve:Curve }
+  | { type:'event', id?:string, frame:number, name:EventName }
+  | { type:'removeEvent', id:string }
   | { type: 'add' | 'duplicate' | 'remove' | 'loop' }
   | { type: 'settings', name: string, gameName: string, exportEnabled: boolean }
   | { type: 'length', mode: 'trim' | 'stretch', endFrame: number }
@@ -31,6 +36,18 @@ export function editClip(project: Project, clipId: string, action: ClipEdit): Ed
   if (!clip) return reject('동작을 찾을 수 없습니다.')
   const replace = (next: Clip) => apply(project.clips.map(c => c === clip ? next : c))
   switch (action.type) {
+    case 'event':
+    case 'removeEvent': {
+      const existing = clip.events.find(e => e.id === action.id)
+      if (action.id !== undefined && !existing) return reject('이벤트를 다시 선택하세요.')
+      const events = clip.events.filter(e => e !== existing)
+      if (action.type === 'event') {
+        if (!Number.isFinite(action.frame) || action.frame < 0 || action.frame > clip.endFrame)
+          return reject('이벤트 프레임이 동작 범위를 벗어납니다.')
+        events.push({id:action.id ?? crypto.randomUUID(),time:action.frame/FPS,name:action.name})
+      }
+      return replace({...clip,events:orderedEvents(events)})
+    }
     case 'add':
     case 'duplicate': {
       const id = crypto.randomUUID()
@@ -59,6 +76,15 @@ export function editClip(project: Project, clipId: string, action: ClipEdit): Ed
   let events = clip.events
   const inserts: CopiedKey[] = []
   switch (action.type) {
+    case 'curve': {
+      const {track,frame,curve} = action
+      if (locked(track)) return reject(lockMessage)
+      const index = tracks[track]?.findIndex(k => k.frame === frame) ?? -1
+      if (index < 0 || !tracks[track][index+1]) return reject('다음 키가 있는 시작 키 하나를 선택하세요.')
+      if (!validCurve(curve,/\.s[xy]$/.test(track))) return reject('베지어 제어점을 확인하세요.')
+      tracks[track][index].curve = structuredClone(curve)
+      break
+    }
     case 'record': {
       const bone = bones.get(action.boneId)
       if (!bone || bone.locked) return reject(lockMessage)
@@ -126,6 +152,7 @@ export function editClip(project: Project, clipId: string, action: ClipEdit): Ed
     const channel = track.slice(id.length + 1) as Channel
     if (!bones.has(id) || !channels.includes(channel)) return reject('트랙을 찾을 수 없습니다.')
     if (locked(track)) return reject(lockMessage)
+    if (!validCurve(curve,channel.startsWith('s'))) return reject('보간 곡선이 올바르지 않습니다.')
     if (!Number.isFinite(value) || (channel.startsWith('s') && value <= 0)) {
       return reject('숫자를 확인하세요. 크기는 0보다 커야 합니다.')
     }

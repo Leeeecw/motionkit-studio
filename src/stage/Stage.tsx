@@ -4,12 +4,15 @@ import { autoDetectRenderer, Container, Matrix, Sprite, Texture, type Renderer }
 // Use Pixi's CSP-safe implementations instead of runtime shader JS generation.
 import 'pixi.js/unsafe-eval'
 import { sample, type Pose } from '../animation/pose'
+import { neighborFrame, type Preview } from '../animation/playback'
+import { eventLabels, eventsAt, slotFor } from '../animation/events'
 import { ArtOverlay, type Artwork } from '../art/ArtPanel'
 import type { Snapshot } from '../project/model'
 import { Handles, type Manipulator } from '../rig/TransformControls'
 import { clipBounds } from './preview'
 
 export interface StageProps {
+  guides?: Preview
   snapshot: Snapshot
   pose: Pose
   clipId?: string | null
@@ -118,9 +121,10 @@ function useTextures({ assets, masks, project: { slots } }: Snapshot) {
   return { textures: ready, error }
 }
 
-export function Stage({ snapshot, pose: original, clipId = null, selected, frame = 0, art,
+export function Stage({ snapshot, pose: original, clipId = null, selected, frame = 0, art, guides,
   setup, switchMode, select, controls, camera = snapshot }: StageProps) {
   const { project } = snapshot
+  const clip = project.clips.find(c => c.id === clipId)
   const [draft, preview] = useState<Snapshot>()
   const pose = draft && art?.tool === 'move' ? sample(draft.project, clipId, frame) : original
   const host = useRef<HTMLDivElement>(null)
@@ -134,7 +138,9 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
   const bounds = useMemo(() => clipBounds(camera.project, clipId), [camera.project, clipId])
   const { textures, error } = useTextures(snapshot)
   const scene = useMemo(() => new Container(), [])
-  const sprites = useRef(new Map<string, Sprite>())
+  const layers = useMemo(() => [-1,1,0].map(direction => ({
+    direction, group:new Container(), sprites:new Map<string,Sprite>(),
+  })),[])
   const { width, height } = size
   const scale = Math.min(width / bounds.width, height / bounds.height) * 0.88 * zoom
   const x = width / 2 - (bounds.x + bounds.width / 2) * scale + pan.x
@@ -175,21 +181,27 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
   }, [])
 
   useLayoutEffect(() => {
-    const map = sprites.current
-    for (const slot of project.slots) {
-      if (slot.kind !== 'art' || slot.hidden) continue
-      const texture = textures.get(slot.maskId ?? slot.assetId)
-      if (!texture) continue
-      const sprite = new Sprite(texture)
-      sprite.anchor.set(slot.px / slot.width, slot.py / slot.height)
-      map.set(slot.id, sprite)
-      scene.addChild(sprite)
+    for (const {direction,group,sprites} of layers) {
+      scene.addChild(group)
+      group.tint = direction < 0 ? 0x91d7ff : direction > 0 ? 0xffaf96 : 0xffffff
+      for (const slot of project.slots) {
+        if (slot.kind !== 'art' || slot.hidden) continue
+        const texture = textures.get(slot.maskId ?? slot.assetId)
+        if (!texture) continue
+        const sprite = new Sprite(texture)
+        sprite.anchor.set(slot.px / slot.width, slot.py / slot.height)
+        sprites.set(slot.id, sprite)
+        group.addChild(sprite)
+      }
     }
     return () => {
-      for (const sprite of map.values()) sprite.destroy()
-      map.clear()
+      for (const {group,sprites} of layers) {
+        scene.removeChild(group)
+        for (const sprite of sprites.values()) sprite.destroy()
+        sprites.clear()
+      }
     }
-  }, [textures, scene, project.slots])
+  }, [textures, scene, project.slots, layers])
 
   useLayoutEffect(() => {
     renderer?.resize(width, height, window.devicePixelRatio)
@@ -199,15 +211,27 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
     if (!renderer) return
     scene.position.set(x, y)
     scene.scale.set(scale)
-    for (const slot of project.slots) {
-      const sprite = sprites.current.get(slot.id)
-      if (!sprite || slot.kind !== 'art') continue
-      const { a, b, c, d, tx, ty } = pose.bones[slot.boneId].world
-      const sx = slot.width / sprite.texture.width, sy = slot.height / sprite.texture.height
-      sprite.setFromMatrix(new Matrix(a * sx, b * sx, c * sy, d * sy, tx, ty))
+    for (const {direction,group,sprites} of layers) {
+      let shown = pose
+      if (direction) {
+        group.visible = false
+        if (!guides || !clip || !(direction < 0 ? guides.previous : guides.next)) continue
+        const within = frame >= guides.start && frame <= guides.end
+        const time = neighborFrame(frame,direction*guides.gap,within ? guides.start : 0,within ? guides.end : clip.endFrame)
+        shown = sample(project,clip.id,time)
+        group.alpha = guides.opacity/100
+        group.visible = true
+      }
+      for (const slot of project.slots) {
+        const sprite = sprites.get(slot.id)
+        if (!sprite || slot.kind !== 'art') continue
+        const { a, b, c, d, tx, ty } = shown.bones[slot.boneId].world
+        const sx = slot.width / sprite.texture.width, sy = slot.height / sprite.texture.height
+        sprite.setFromMatrix(new Matrix(a * sx, b * sx, c * sy, d * sy, tx, ty))
+      }
     }
     renderer.render(scene)
-  }, [renderer, scene, textures, project.slots, pose, scale, x, y])
+  }, [renderer, scene, textures, project, pose, scale, x, y, frame, clip, guides, layers])
 
   return <section className="stage" aria-label="미리보기">
     <div className="bar">
@@ -235,6 +259,29 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
         }
       }} onDoubleClick={fit}>
       <div className="surface" ref={host} />
+      {guides && clip && <svg className="overlay preview-guides" width={width} height={height}>
+        {guides.ground && <line className="ground-line" x1={0} x2={width}
+          y1={y+guides.groundY*scale} y2={y+guides.groundY*scale} strokeDasharray="6 5" />}
+        {guides.feet && [guides.leftFoot,guides.rightFoot].map((id,i) => {
+          const slot = project.slots.find(s => s.id === id)
+          if (!slot || slot.hidden || slot.kind !== 'art') return null
+          const [,,a,b] = pose.slots[id].corners
+          return <circle key={i} className="foot-marker" r="5" fill={i ? '#ff956b' : '#76cfff'}
+            cx={x+(a.x+b.x)/2*scale} cy={y+(a.y+b.y)/2*scale} />
+        })}
+        {eventsAt(clip,frame).map((name,i) => {
+          const anchor = pose.slots[slotFor(name)]?.anchor
+          if (!anchor) return null
+          const cx = x+anchor.x*scale, cy = y+anchor.y*scale
+          return <g key={name} data-effect={name} transform={'translate('+cx+' '+cy+')'} stroke="#ffcc87">
+            <circle r="10" fill="#402f1b88" />
+            <path d="M-14 0H14 M0 -14V14"/>
+            <text x={cx>width-90 ? -16 : 16} textAnchor={cx>width-90 ? 'end' : 'start'}
+              y={cy<62 ? 6+i*18 : 6-i*18} fill="#ffe5bc" stroke="#11151b" strokeWidth="3"
+              paintOrder="stroke">{eventLabels[name]}</text>
+          </g>
+        })}
+      </svg>}
       {rig && <svg className="overlay" width={width} height={height}>
         {project.bones.filter(b => !b.hidden).map(b => {
           const m = pose.bones[b.id].world

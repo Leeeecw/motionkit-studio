@@ -1,0 +1,44 @@
+.key-tools .speed {
+  width: 62px; margin: 0 3px; padding: 4px; color: #b7f9e8; background: #202c36;
+  font: inherit; border: 1px solid #374452; border-radius: 5px;
+}
+.ruler .loop-region { border-inline: 1px solid var(--mint); background: #58e4be1c; border-bottom: 2px solid var(--mint) }
+.track.event-track { background: #22242c; height: 29px }
+.event-track > button { color: #ffd398 }
+.event-track small { font-size: 11px }
+.attack_slash_start { --event: #ffc284; --band: 3px }
+.heavy_slash_start { --event: #ff9292; --band: 12px }
+.cast_eyes_start { --event: #a6acff; --band: 21px }
+.clear_vfx { --event: #b1c7db }
+.effect-span { background: var(--event); opacity: .45; top: var(--band); height: 5px; border-radius: 3px }
+.lane .event-mark {
+  z-index: 1; width: 15px; min-width: 0; min-height: 0; height: 14px; padding: 0;
+  transform: translate(-50%,-50%); background: none; pointer-events: all;
+}
+.lane .event-mark::before { content: ''; width: 9px; height: 9px; background: var(--event); border-radius: 50%; outline: 2px solid #181c24 }
+.lane .event-mark.clear_vfx::before { border-radius: 1px; width: 5px; height: 11px }
+.lane .event-mark:hover::before { outline-color: white }
+.motion-dialog { font-size: 13px; white-space: normal; overflow-wrap: anywhere }
+.motion-dialog small { white-space: normal; margin-left: 0; font-size: 11px }
+.motion-dialog .motion-pair { display: grid; gap: 10px 16px; grid-template-columns: repeat(2,minmax(0,1fr)) }
+.motion-dialog .motion-pair label { gap: 5px; font-size: 12px }
+.motion-dialog .motion-pair input:not([type=checkbox]), .motion-dialog .motion-pair select { width: 0; max-width: 70%; padding: 5px }
+.motion-dialog input, .motion-dialog select { font-variant-numeric: tabular-nums }
+.motion-dialog .anchor-tools { border-top: 1px solid var(--edge); padding-top: 10px }
+.anchor-tools div, .curve-options { display: flex; gap: 5px }
+.anchor-tools button, .curve-options button { font-size: 12px; background: var(--raised) }
+.motion-dialog .curve-options button { color: #b7c5d6; padding-inline: 6px }
+.motion-dialog .curve-options button[aria-pressed=true] { background: var(--picked); color: var(--mint); box-shadow: inset 0 -2px var(--mint) }
+.curve-graph { display: block; width: 100%; background: #111820; border-radius: 8px; margin: 12px 0; touch-action: none }
+.curve-graph circle { cursor: grab }
+@media (max-width: 1190px) {
+  .key-tools .key-time, .key-tools .key-time + .divider { display: none }
+  .timeline .key-tools h2 { width: 145px }
+}
+@media (max-width: 1050px) {
+  .timeline .key-tools h2 { width: 116px; padding-inline: 9px; gap: 6px }
+  .timeline .key-tools { gap: 1px; padding-right: 5px }
+  .key-tools button { padding-inline: 3px; gap: 3px; min-width: 26px }
+  .key-tools .divider { margin-inline: 3px }
+  .key-tools > span:last-child { display: none }
+}

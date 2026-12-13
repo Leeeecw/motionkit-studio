@@ -71,6 +71,9 @@ fn reopened_nested_unicode_project_restores_revision_images_and_masks() {
     let path = dir.path().join("저장 폴더/테스트 1/캐릭터.mks");
     save_checked(&path, &sample(7).encode().unwrap()).unwrap();
     let mut edit = sample(8);
+    edit.project["clips"][0]["events"] = json!([
+        {"id":"attack","name":"attack_slash_start","time":12.0/30.0}
+    ]);
     edit.project["bones"] = json!([{"id":"b","name":"뼈","parentId":null,"locked":false,"hidden":false,
         "x":0,"y":0,"r":0,"sx":1,"sy":1}]);
     for (id, format) in [("one", ImageFormat::Png), ("two", ImageFormat::Jpeg), ("three", ImageFormat::WebP)] {
@@ -83,6 +86,7 @@ fn reopened_nested_unicode_project_restores_revision_images_and_masks() {
     save_checked(&path, &edit.encode().unwrap()).unwrap();
     let reopened = Archive::read(&path).unwrap();
     assert_eq!(reopened.revision, 8);
+    assert_eq!(reopened.project["clips"][0]["events"][0]["time"], 0.4);
     assert_eq!(reopened.project["name"], "새 작업 8");
     assert_eq!(reopened.assets, edit.assets);
     assert_eq!(reopened.masks, edit.masks);

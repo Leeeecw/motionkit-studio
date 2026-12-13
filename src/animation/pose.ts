@@ -1,4 +1,5 @@
 import type { Channel, Keyframe, Project, Transform } from '../project/model'
+import { ease } from './curve'
 
 export interface Point { x: number, y: number }
 // Column vectors. The rows are [a c tx] and [b d ty] (same convention as Pixi).
@@ -33,11 +34,9 @@ function value(keys: Keyframe[] | undefined, frame: number, fallback: number): n
   const right = keys[i]
   if (!i || right.frame === frame) return right.value
   const left = keys[i - 1]
-  if (left.curve === 'hold') return left.value
   const t = (frame - left.frame) / (right.frame - left.frame)
-  if (typeof left.curve !== 'string') throw new Error('지원하지 않는 보간 곡선입니다.')
-  const fraction = left.curve === 'ease' ? t * t * (3 - 2 * t) : t
-  return left.value + fraction * (right.value - left.value)
+  const fraction = ease(left.curve,t)
+  return (1-fraction)*left.value + fraction*right.value
 }
 
 const identity: Affine = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }

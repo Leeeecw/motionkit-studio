@@ -6,7 +6,7 @@ import { sample, type Pose } from './animation/pose'
 import { FileControls, useDocument } from './project/useDocument'
 import { type Project, type Snapshot, type Transform } from './project/model'
 import { Stage } from './stage/Stage'
-import { loopFrame } from './stage/preview'
+import { defaults, frameAt, type Preview } from './animation/playback'
 import { Timeline } from './timeline/Timeline'
 import { ClipPanel, conflictMessage } from './timeline/ClipPanel'
 import { editClip, type ClipEdit } from './timeline/edit'
@@ -88,6 +88,8 @@ export default function App() {
     setSelected(next.project.bones.find(b => b.id === 'head')?.id ?? next.project.bones[0]?.id ?? '')
     setClipId(next.project.clips[0].id)
     setPlay(null)
+    setOptions(defaults)
+    setRange(undefined)
     setFrame(0)
   },!!manual)
   const { snapshot } = file
@@ -104,6 +106,15 @@ export default function App() {
   const clip = project.clips.find(c => c.id === clipId)!
   const [frame, setFrame] = useState(0)
   const [play, setPlay] = useState<{ from: number, start: number } | null>(null)
+  const [options,setOptions] = useState(defaults)
+  const [range,setRange] = useState<{id:string,length:number}>()
+  const preview = range?.id === clip.id && range.length === clip.endFrame ? options
+    : {...options,start:0,end:clip.endFrame}
+  function configure(next:Preview) {
+    setOptions(next)
+    setRange({id:clip.id,length:clip.endFrame})
+    if (play) setPlay({from:frame,start:performance.now()})
+  }
   const stageClip = tool === 'move' ? null : clipId
   const base = useMemo(() => sample(manual ?? project, stageClip, frame), [manual, project, stageClip, frame])
   const pose = drag?.base === base ? drag.pose : base
@@ -211,7 +222,9 @@ export default function App() {
     if (manual) return
     setDrag(undefined)
     setTool(null)
-    setPlay(play ? null : { from: frame, start: performance.now() })
+    const from = frame >= preview.start && frame < preview.end ? frame : preview.start
+    if (!play) setFrame(from)
+    setPlay(play ? null : { from, start: performance.now() })
   }
 
   function applyClips(next: Project) {
@@ -257,12 +270,12 @@ export default function App() {
     let request: number
     const tick = (time: number) => {
       const elapsed = Math.max(0, time - play.start) / 1000
-      setFrame(loopFrame(elapsed, play.from, clip.endFrame))
+      setFrame(frameAt(elapsed,preview.start,preview.end,preview.speed,play.from))
       request = requestAnimationFrame(tick)
     }
     request = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(request)
-  }, [play, clip.endFrame])
+  }, [play, preview.start, preview.end, preview.speed])
 
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]') || e.altKey || e.metaKey || e.isComposing ||
@@ -320,7 +333,7 @@ export default function App() {
       select(parts.find(s => s.id === id)!.boneId, id)}>
       {manual ? <p className="pose-tip">임시 자세를 키로 기록하거나 취소하세요.</p> : <ArtPanel {...{ art, undo, redo }} />}
     </Parts>
-    <Stage {...{ snapshot, pose, selected, frame, art }} clipId={stageClip}
+    <Stage {...{ snapshot, pose, selected, frame, art }} clipId={stageClip} guides={tool ? undefined : preview}
       select={manual ? undefined : select} switchMode={manual ? undefined : switchMode}
       controls={canPose ? {bone,pose:base,preview:values => transform(values,true),change:transform,report:setArtError} : undefined} />
     <ClipPanel {...{project,clip,choose,edit}} disabled={!!manual} apply={applyClips}>
@@ -337,7 +350,7 @@ export default function App() {
         </div>
       </section>}
     </ClipPanel>
-    <Timeline key={'timeline-' + project.id} {...{ project, clip, selected, frame, seek, toggle, select, edit }} disabled={!!manual} playing={!!play} />
+    <Timeline key={'timeline-' + project.id} {...{ project, clip, selected, frame, seek, toggle, select, edit, preview, configure }} disabled={!!manual} playing={!!play} />
     </>}
   </main>
 }
