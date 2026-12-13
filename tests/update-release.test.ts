@@ -47,6 +47,16 @@ interface ReleaseModule {
 const repoRoot = resolve('.')
 const releaseScriptPath = join(repoRoot, 'tools', 'release.mjs')
 
+// These tests create a separate repository whose tag and SHA are independent of the CI checkout.
+function tagEvent(tag: string) {
+  return {
+    GITHUB_EVENT_NAME: 'push',
+    GITHUB_REPOSITORY: 'Leeeecw/motionkit-studio',
+    GITHUB_REF: `refs/tags/${tag}`,
+    GITHUB_REF_NAME: tag,
+  }
+}
+
 async function loadReleaseModule(): Promise<ReleaseModule> {
   return await import(pathToFileURL(releaseScriptPath).href) as ReleaseModule
 }
@@ -186,6 +196,7 @@ describe('Windows release updater pipeline', () => {
     const publish = vi.fn(async () => {})
 
     const result = await mod.executeReleasePipeline({
+      env: tagEvent('v0.2.0'),
       cwd: root,
       bundleDir,
       downloadDir,
@@ -267,6 +278,7 @@ describe('Windows release updater pipeline', () => {
       }
 
       await expect(mod.executeReleasePipeline({
+        env: tagEvent(cfg.tag),
         cwd: cfg.root,
         bundleDir: cfg.bundleDir,
         downloadDir,
@@ -421,6 +433,15 @@ describe('Windows release updater pipeline', () => {
     })
   })
 
+  it('rejects branch pushes and pull requests before looking for a release', async () => {
+    const mod = await loadReleaseModule()
+    const event = tagEvent('v0.2.0')
+    await expect(mod.runPreflight({ env: { ...event, GITHUB_REF: 'refs/heads/main' } }))
+      .rejects.toThrow(/tag ref/)
+    await expect(mod.runPreflight({ env: { ...event, GITHUB_EVENT_NAME: 'pull_request' } }))
+      .rejects.toThrow(/push tag events/)
+  })
+
   it('rejects commit not on main branch in preflight', async () => {
     const mod = await loadReleaseModule()
     const { root } = createFixtureRepo('0.2.0', '')
@@ -437,11 +458,12 @@ describe('Windows release updater pipeline', () => {
     const featureSha = gitQuiet(['rev-parse', 'HEAD']).trim()
 
     await expect(mod.runPreflight({
+      env: tagEvent('v0.2.0'),
       cwd: root,
       tag: 'v0.2.0',
       sha: featureSha,
       checkReleaseExists: async () => ({ exists: false }),
-    })).rejects.toThrow(/main/i)
+    })).rejects.toThrow(/not contained on .*main/i)
   })
 
   it('supports CLI manifest and verify with exit code 0 on valid artifacts and exit code 1 on errors', () => {
@@ -451,7 +473,9 @@ describe('Windows release updater pipeline', () => {
 
     const env = {
       ...process.env,
-      GITHUB_REF_NAME: 'v0.2.0',
+      ...tagEvent('v0.2.0'),
+      GITHUB_SHA: undefined,
+      RELEASE_TAG: undefined,
       MOTIONKIT_UPDATER_PUBLIC_KEY: keys.tauriPubKey,
     }
 
@@ -483,10 +507,11 @@ describe('Windows release updater pipeline', () => {
     // Preflight CLI on mismatched tag returns exit code 1
     const badPreflight = spawnSync(process.execPath, [releaseScriptPath, 'preflight'], {
       cwd: root,
-      env: { ...env, GITHUB_REF_NAME: 'v9.9.9' },
+      env: { ...env, ...tagEvent('v9.9.9') },
       encoding: 'utf8',
     })
     expect(badPreflight.status).toBe(1)
+    expect(badPreflight.stderr).toContain('does not match tag v9.9.9')
   })
 
   it('enforces release-only updater artifacts, read-only CI, separated test steps, draft-then-verify workflow, and checklist docs', () => {
@@ -502,7 +527,9 @@ describe('Windows release updater pipeline', () => {
     expect(workflow).toContain('cargo test --locked --manifest-path src-tauri/Cargo.toml')
     expect(workflow).toContain('environment: release')
     expect(workflow).toContain('contents: write')
-    expect(workflow).toContain('--config src-tauri/tauri.release.conf.json')
+    expect(workflow).toContain('fetch-depth: 0')
+    expect(workflow).not.toMatch(/git fetch.*--depth[= ]0/)
+    expect(workflow).toContain('node tools/release.mjs build')
     expect(workflow).toContain('MOTIONKIT_UPDATER_PUBLIC_KEY')
     expect(workflow).toContain('TAURI_SIGNING_PRIVATE_KEY')
     expect(workflow).toContain("github.event_name == 'push'")
@@ -525,5 +552,16 @@ describe('Windows release updater pipeline', () => {
     expect(qaDoc).toContain('철회')
     expect(qaDoc).toContain('미실시')
     expect(qaDoc).toContain('SHA-256')
+  })
+
+  it('passes the same public key to the release bundle and runtime', async () => {
+    const { tauriBuildArgs } = await loadReleaseModule() as ReleaseModule & {
+      tauriBuildArgs: (key: string) => string[]
+    }
+    const { tauriPubKey } = createEphemeralMinisignKeys()
+    const args = tauriBuildArgs(tauriPubKey)
+    expect(args).toContain('src-tauri/tauri.release.conf.json')
+    expect(JSON.parse(args[args.lastIndexOf('--config') + 1]).plugins.updater.pubkey).toBe(tauriPubKey)
+    expect(() => tauriBuildArgs('')).toThrow()
   })
 })

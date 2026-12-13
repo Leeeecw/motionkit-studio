@@ -81,7 +81,8 @@ export function UpdatePanel({ file, children }: {
   const checkAbortRef = useRef<AbortController | null>(null)
   const downloadAbortRef = useRef<AbortController | null>(null)
   const autoRanRef = useRef(false)
-  const installInFlightRef = useRef(false)
+  const installRequest = useRef<AbortController | null>(null)
+  const [preparing, setPreparing] = useState(false)
   const suppressedVersionRef = useRef('')
 
   async function replaceCandidate(next: Candidate | null) {
@@ -109,6 +110,7 @@ export function UpdatePanel({ file, children }: {
       unmountedRef.current = true
       checkAbortRef.current?.abort()
       downloadAbortRef.current?.abort()
+      installRequest.current?.abort()
       const current = candidateRef.current
       candidateRef.current = null
       void disposeCandidate(current)
@@ -116,7 +118,7 @@ export function UpdatePanel({ file, children }: {
   }, [])
 
   async function runCheck(mode: 'auto' | 'manual') {
-    if (updatesAvailable !== true) return
+    if (updatesAvailable !== true || installRequest.current) return
     if (statusRef.current === 'downloading' || statusRef.current === 'installing' || file.installing) return
 
     if (inFlightCheckRef.current) {
@@ -253,6 +255,7 @@ export function UpdatePanel({ file, children }: {
       return
     }
     if (statusRef.current === 'ready') {
+      installRequest.current?.abort()
       suppressedVersionRef.current = candidateRef.current?.version ?? ''
       return
     }
@@ -263,10 +266,12 @@ export function UpdatePanel({ file, children }: {
   }
 
   async function startInstall() {
-    if (installInFlightRef.current || file.installing || file.ioBusy) return
+    if (installRequest.current || file.installing || file.ioBusy) return
     const active = candidateRef.current
     if (!active || statusRef.current !== 'ready') return
-    installInFlightRef.current = true
+    const request = new AbortController()
+    installRequest.current = request
+    setPreparing(true)
     setHoldNote('')
     setError('')
     let recheckState: { outcome: 'ok' | 'replaced' | 'network-error'; error: string } = {
@@ -279,7 +284,7 @@ export function UpdatePanel({ file, children }: {
       const ok = await file.prepareInstall(
         async () => {
           try {
-            const current = await isCurrent(active)
+            const current = await isCurrent(active, request.signal)
             if (!current) {
               recheckState = { outcome: 'replaced', error: '' }
               return false
@@ -301,8 +306,9 @@ export function UpdatePanel({ file, children }: {
             throw err
           }
         },
+        request.signal,
       )
-      if (unmountedRef.current) return
+      if (unmountedRef.current || request.signal.aborted) return
       if (ok) {
         setStatus('installing')
         return
@@ -324,7 +330,8 @@ export function UpdatePanel({ file, children }: {
         setHoldNote(formatError(err))
       }
     } finally {
-      installInFlightRef.current = false
+      installRequest.current = null
+      if (!unmountedRef.current) setPreparing(false)
     }
   }
 
@@ -340,7 +347,7 @@ export function UpdatePanel({ file, children }: {
     ? `${Math.min(100, Math.round((progress.received / progress.total) * 100))}% (${formatBytes(progress.received)} / ${formatBytes(progress.total)})`
     : formatBytes(progress.received)
   const installLabel = file.dirty ? '저장 후 설치하고 다시 시작' : '설치하고 다시 시작'
-  const installDisabled = file.ioBusy || file.installing || installInFlightRef.current
+  const installDisabled = file.ioBusy || file.installing || preparing
   const badgeText = !suppressed && candidate
     ? (effectiveStatus === 'ready' ? '설치 준비' : effectiveStatus === 'downloading' ? '다운로드 중' : `새 버전 ${candidate.version}`)
     : !suppressed && effectiveStatus === 'error' ? '확인 오류' : ''
@@ -411,7 +418,7 @@ export function UpdatePanel({ file, children }: {
             <span>자동 업데이트 확인</span>
           </label>
           <div className="update-help-row">
-            <button type="button" disabled={updatesAvailable !== true || effectiveStatus === 'checking' || effectiveStatus === 'downloading' || file.installing}
+            <button type="button" disabled={updatesAvailable !== true || effectiveStatus === 'checking' || effectiveStatus === 'downloading' || file.installing || preparing}
               onClick={() => void runCheck('manual')}>
               <RefreshCw />{effectiveStatus === 'checking' ? '확인 중…' : '지금 확인'}
             </button>

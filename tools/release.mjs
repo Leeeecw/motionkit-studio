@@ -24,6 +24,13 @@ const RFC3339_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}
 const HTML_TAG_RE = /<[a-zA-Z!/][^>]*>/
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
 
+export function tauriBuildArgs(key) {
+  parseMinisignPublicKey(key)
+  const config = { plugins: { updater: { pubkey: key.trim() } } }
+  return ['build', '--bundles', 'nsis', '--config', 'src-tauri/tauri.release.conf.json',
+    '--config', JSON.stringify(config)]
+}
+
 function decodeMaybeBase64CommentBlock(raw) {
   const trimmed = String(raw ?? '').trim()
   if (!trimmed) throw new Error('Empty minisign payload')
@@ -783,6 +790,15 @@ async function runCli(argv) {
   const { positional, flags } = parseCliFlags(rest)
 
   switch (command) {
+    case 'build': {
+      const args = tauriBuildArgs(process.env.MOTIONKIT_UPDATER_PUBLIC_KEY)
+      if (!process.env.TAURI_SIGNING_PRIVATE_KEY?.trim()) {
+        throw new Error('TAURI_SIGNING_PRIVATE_KEY is required for release builds')
+      }
+      const { run } = await import('@tauri-apps/cli')
+      await run(args, 'tauri')
+      return
+    }
     case 'preflight': {
       const res = await runPreflight({
         tag: flags.tag,

@@ -8,7 +8,7 @@ import pkgLock from '../package-lock.json'
 it('uses a single stable endpoint', () => {
   expect(tauriConfig.productName).toBe('MotionKit Studio')
   expect(tauriConfig.identifier).toBe('studio.motionkit.editor')
-  expect(tauriConfig.version).toBe('0.2.0')
+  expect(tauriConfig.version).toBe(pkg.version)
   expect(tauriConfig.app.security.csp).toBe(
     "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:",
   )
@@ -41,14 +41,14 @@ it('uses a single stable endpoint', () => {
 
   const cargoToml = readFileSync('src-tauri/Cargo.toml', 'utf8')
   expect(cargoToml).toMatch(/^\s*name\s*=\s*"motionkit-studio"/m)
-  expect(cargoToml).toMatch(/^\s*version\s*=\s*"0\.2\.0"/m)
+  expect(cargoToml.match(/^\s*version\s*=\s*"([^"]+)"/m)?.[1]).toBe(pkg.version)
   expect(cargoToml).toMatch(/^\s*tauri-plugin-updater\s*=/m)
 
   const cargoLock = readFileSync('src-tauri/Cargo.lock', 'utf8')
-  expect(cargoLock).toMatch(/\[\[package\]\]\r?\nname = "motionkit-studio"\r?\nversion = "0\.2\.0"/)
+  expect(cargoLock.match(/\[\[package\]\]\r?\nname = "motionkit-studio"\r?\nversion = "([^"]+)"/)?.[1]).toBe(pkg.version)
   expect(cargoLock).toMatch(/\[\[package\]\]\r?\nname = "tauri-plugin-updater"\r?\nversion = "2\./)
 
-  expect(pkg.version).toBe('0.2.0')
-  expect(pkgLock.version).toBe('0.2.0')
-  expect(pkgLock.packages[''].version).toBe('0.2.0')
+  expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/)
+  expect(pkgLock.version).toBe(pkg.version)
+  expect(pkgLock.packages[''].version).toBe(pkg.version)
 })

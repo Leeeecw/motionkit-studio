@@ -150,6 +150,9 @@ pub fn run() {
                     "앱 데이터 경로를 확인할 수 없습니다: {e}"
                 )),
             };
+            if lock.installation_in_progress() {
+                app.handle().exit(0);
+            }
             app.manage(lock);
             Ok(())
         })

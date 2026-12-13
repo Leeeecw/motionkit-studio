@@ -1,6 +1,6 @@
 # MotionKit Studio · Windows 자동 업데이트 공개 및 인수 검수 기록
 
-- **대상 저장소:** `Leeeecw/motionkit-studio` (공개 전환 예정)
+- **대상 저장소:** [Leeeecw/motionkit-studio](https://github.com/Leeeecw/motionkit-studio)
 - **업데이트 엔드포인트:** `https://github.com/Leeeecw/motionkit-studio/releases/latest/download/latest.json`
 - **배포 대상:** Windows x64 (`windows-x86_64`), 사용자별(`currentUser`) NSIS 오프라인 WebView2 설치본
 
@@ -25,13 +25,30 @@
 ## 2. 정식 릴리스 발행 계약 요약
 
 1. **사전 검증 (`node tools/release.mjs preflight --require-keys`):** 안정 태그(`vX.Y.Z`, 사전 공개 제외), `package.json`·`src-tauri/tauri.conf.json`·`src-tauri/Cargo.toml` 버전 일치, 저장소 `Leeeecw/motionkit-studio` 일치, `main` 브랜치 포함 여부, 기존 동일 태그 릴리스 미존재, 서명 키 존재 여부를 확인한다.
-2. **릴리스 전용 서명 빌드:** `npx tauri build --bundles nsis --config src-tauri/tauri.release.conf.json`으로 릴리스 빌드에서만 `bundle.createUpdaterArtifacts: true`를 활성화한다.
+2. **릴리스 전용 서명 빌드** `node tools/release.mjs build`는 릴리스 설정에서 `bundle.createUpdaterArtifacts`를 활성화하고 앱이 사용하는 `MOTIONKIT_UPDATER_PUBLIC_KEY`를 Tauri CLI의 `plugins.updater.pubkey`에도 전달한다. Windows 게시자 서명은 별도로 관리한다.
 3. **매니페스트 생성 (`node tools/release.mjs manifest <dir>`):** 서명을 검증한 뒤 공백 없는 파일명(`MotionKit-Studio-<ver>-x64-setup.exe`, `.sig`), `SHA256SUMS.txt`, `latest.json`을 생성한다.
 4. **초안 업로드 → 재다운로드 검증 → 공개:** 초안(Draft) 릴리스에 4개 파일을 업로드한 뒤 `download-draft`로 다시 내려받아 `node tools/release.mjs verify <dir>`로 SHA-256·minisign 서명·`latest.json` 플랫폼(`windows-x86_64`)·버전·URL을 대조한다. 검증을 통과한 초안만 최신(`latest`) 정식 릴리스로 공개하며, 실패한 초안은 비공개 상태로 남긴다.
 
 ---
 
-## 3. 인수 검수 환경 및 판정 요약 (Task 6 기록)
+## 3. 2026-12-14 Windows 재검수
+
+정식 앱은 0.2.0으로 유지했다. 0.2.1은 로컬 시험에만 쓴 버전이다. 아래 결과는 이전 기록 중 같은 범위를 다시 시험한 항목에 적용한다.
+
+| 항목 | 확인 결과 |
+|---|---|
+| 배포 설정 | GitHub Actions의 전체 이력 체크아웃을 유지하고 잘못된 추가 fetch를 제거했다. 로컬에서 배포용 명령으로 Tauri 서명을 생성하고 검증했다. |
+| 설치 취소 | 버전 재확인 중과 파일 저장 중 각각 ‘계속 편집’을 누르면 설치 잠금과 설치 호출이 발생하지 않았다. |
+| 다중 실행 | 설치 준비 중 등록한 두 번째 인스턴스를 유지한 채 첫 인스턴스가 취소하고 재시도하면 설치가 거부됐다. 다른 인스턴스가 닫히면 다시 설치할 수 있었다. |
+| 검사 | 타입 검사, Vitest 20개 파일 110건, Rust 17건, 프런트엔드 및 Windows NSIS 빌드, 설치 파일 압축 검사 통과 |
+| 배포용 0.2.0 | Windows x64, 307,455,216바이트. 설치 파일 SHA-256은 `05e714a15924b1d7ffa42b582930c992cc51e8117e22d73069353c6fe55b3c7e`이다. 압축 해제한 앱의 버전, 운영용 공개키 및 GitHub 주소를 확인했다. 시험용 키와 주소는 없었다. |
+| 별도 앱 설치 | Windows에 전용 이름과 식별자로 0.2.0을 설치했다. 로컬 서버, 시험용 서명 키, zlib 압축, 화면 버튼을 누르는 자동화 코드를 사용했다. 재시작 후 Windows 등록 정보, 파일 버전, 앱 표시가 모두 0.2.1이었다. |
+| 전환 기록 | 00시 13분 59초(KST)에 자동 확인, 307,324,977바이트 다운로드, 설치 전 재확인을 거쳤다. 00시 14분 12초에 0.2.1이 한 번 실행됐고 재확인 후 같은 버전 알림이 없었다. 이전 로컬 저장소의 시험 값이 유지됐다. |
+| 시험 종료 | 시험 앱 제거 코드 0. 실행 파일, 설치 등록, 앱 데이터, 설치 폴더 및 시험 서버가 남아 있지 않음을 확인했다. |
+
+공개 저장소나 GitHub Actions에 게시하지 않았다. 실제 GitHub를 통한 전환, 기존 0.1.0 설치본 위에 덮어쓰기, 전환 중 프로젝트 및 복구본 보존, WebView2가 없는 환경은 이 시험에 포함되지 않았다. Tauri 업데이트 서명은 검증했고 Windows Authenticode 게시자 서명은 적용하지 않았다.
+
+## 4. 최초 인수 검수 환경 및 판정 요약 (Task 6 기록)
 
 - **검수 일시:** 2026-12-13 (로컬 작업 PC)
 - **대상 커밋:** `b8a3fda` (Tasks 1–5 구현 완료: `91fef87`, `a80f97a`, `e6a6453`, `c5fb976`, `b8a3fda`; 기준 커밋 `64297ce` / 계획 `f950eba`)
@@ -47,7 +64,7 @@
 
 ---
 
-## 4. 인수 검수 증빙 표 (Task 6 기록)
+## 5. 최초 인수 검수 증빙 표 (Task 6 기록)
 
 > 격리된 Windows x64 시험 환경, 권한 또는 시험용 서명 자료가 없으면 추측으로 통과 처리하지 않고 해당 행을 **미실시**로 기록한다. 모의 시험 통과는 실제 설치 통과로 간주하지 않는다.
 

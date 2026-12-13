@@ -16,10 +16,13 @@ fn blocks_install_while_another_editor_is_open() {
     assert!(first.begin_update().is_ok());
 
     let while_updating = InstanceLock::open(dir.path());
+    assert!(while_updating.installation_in_progress());
+    assert!(while_updating.begin_update().is_err());
+    assert!(first.cancel_update().is_ok());
+    assert!(!while_updating.installation_in_progress());
+    assert!(first.begin_update().is_err());
     assert!(while_updating.begin_update().is_err());
     drop(while_updating);
-
-    assert!(first.cancel_update().is_ok());
 
     let reopened = InstanceLock::open(dir.path());
     assert!(first.begin_update().is_err());

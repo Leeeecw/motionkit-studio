@@ -269,10 +269,10 @@ export async function download(
  * Re-queries the stable endpoint right before install and returns `true` only if the
  * exact version, URL, and signature still match. Always closes only the fresh recheck handle.
  */
-export async function isCurrent(candidate: Candidate): Promise<boolean> {
+export async function isCurrent(candidate: Candidate, signal?: AbortSignal): Promise<boolean> {
   if (disposedUpdates.has(candidate.update)) return false
 
-  const latest = await checkStable()
+  const latest = await checkStable({ signal })
   if (!latest) return false
 
   try {

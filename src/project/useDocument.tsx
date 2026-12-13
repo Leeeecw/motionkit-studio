@@ -225,12 +225,12 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose'
       || (typeof document !== 'undefined' && (!!document.querySelector('dialog[open]') || isTextInput(document.activeElement)))
   }
 
-  async function prepareInstall(recheck: () => Promise<boolean>, handoff: () => Promise<void>) {
-    if (preparingRef.current || installingRef.current || isBlocked()) return false
+  async function prepareInstall(recheck: () => Promise<boolean>, handoff: () => Promise<void>, signal?: AbortSignal) {
+    if (signal?.aborted || preparingRef.current || installingRef.current || isBlocked()) return false
     preparingRef.current = true
     const requestedSession = session.current
     const requested = current.current
-    const unchanged = () => session.current === requestedSession
+    const unchanged = () => !signal?.aborted && session.current === requestedSession
       && current.current.snapshot === requested.snapshot
       && current.current.revision === requested.revision
     try {

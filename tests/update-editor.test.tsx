@@ -138,6 +138,41 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
+it.each(['recheck', 'save'])('cancels a pending install during %s when continuing to edit', async phase => {
+  const candidate = makeCandidate()
+  const gate = deferred<void>()
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    if (cmd === 'recovery_ids') return []
+    if (cmd === 'updates_available') return true
+    if (cmd === 'write_project') {
+      await gate.promise
+      return (args as { request: WriteRequest }).request.revision
+    }
+    if (cmd === 'begin_update') return
+    throw new Error(cmd)
+  })
+  vi.mocked(checkStable).mockResolvedValueOnce(candidate)
+  if (phase === 'recheck') vi.mocked(isCurrent).mockImplementationOnce(async () => {
+    await gate.promise
+    return true
+  })
+  const container = await mountApp()
+  const button = (label: string) => Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes(label))!
+  await act(async () => button('다운로드').click())
+  if (phase === 'save') {
+    const input = container.querySelector<HTMLInputElement>('[aria-label="프로젝트 이름"]')!
+    await act(async () => setInputValue(input, '저장 중 설치 취소'))
+  }
+  await act(async () => button('설치하고 다시 시작').click())
+  expect(isCurrent).toHaveBeenCalledTimes(1)
+  if (phase === 'save') expect(invoke).toHaveBeenCalledWith('write_project', expect.anything())
+  await act(async () => button('계속 편집').click())
+  expect(container.querySelector('.update-banner')).toBeNull()
+  await act(async () => gate.resolve())
+  expect(invoke).not.toHaveBeenCalledWith('begin_update')
+  expect(candidate.installMock).not.toHaveBeenCalled()
+})
+
 it('checks once after recovery without stealing focus', async () => {
   const recGate = deferred<string[]>()
   const checkGate = deferred<Candidate | null>()

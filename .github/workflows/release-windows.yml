@@ -125,7 +125,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           $ErrorActionPreference = 'Stop'
-          git fetch origin main --depth=0 2>$null
           node tools/release.mjs preflight --require-keys
           if ($LASTEXITCODE -ne 0) { throw "Release preflight failed with exit code $LASTEXITCODE" }
 
@@ -134,7 +133,7 @@ jobs:
           MOTIONKIT_UPDATER_PUBLIC_KEY: ${{ vars.MOTIONKIT_UPDATER_PUBLIC_KEY || secrets.MOTIONKIT_UPDATER_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build --bundles nsis --config src-tauri/tauri.release.conf.json
+        run: node tools/release.mjs build
 
       - name: Generate normalized release artifacts and manifest
         shell: pwsh
