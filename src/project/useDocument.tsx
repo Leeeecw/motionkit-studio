@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import { documentDir, join } from '@tauri-apps/api/path'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { message, open as pick, save as destination } from '@tauri-apps/plugin-dialog'
 import { FilePlus2, FolderOpen, History, Save, SaveAll, Sparkles, X } from 'lucide-react'
@@ -11,7 +12,7 @@ import './files.css'
 
 const format = { name: 'MotionKit Studio', extensions: ['mks'] }
 
-export function useDocument(onOpen: (snapshot: Snapshot) => void, posing = false) {
+export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose' | 'rig') {
   const [doc, setDoc] = useState(() => documentFor(importLegacy(lumi)))
   const current = useRef(doc)
   const active = useRef<'switch' | 'save' | null>(null)
@@ -58,9 +59,12 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, posing = false
   }
   async function write(as = false, previous = current.current) {
     const name = previous.snapshot.project.name.trim().replace(/[\\/:*?"<>|]/g, '_') || '새 캐릭터'
-    const path = !as && current.current.path || await destination({
-      title: '프로젝트 저장', defaultPath: name + '.mks', filters: [format],
-    })
+    let path = as ? null : current.current.path
+    if (!path) {
+      const filename = name + '.mks'
+      const defaultPath = isTauri() ? await join(await documentDir(), filename) : filename
+      path = await destination({ title: '프로젝트 저장', defaultPath, filters: [format] })
+    }
     if (!path) return false
     try {
       const revision = await save(previous.snapshot, previous.revision, path, current.current.path === null)
@@ -73,9 +77,12 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, posing = false
   function leave() {
     return canLeave(() => current.current, async () => {
       if (!isTauri()) return window.confirm('저장하지 않고 계속할까요?') ? 'No' : 'Cancel'
-      return message('현재 프로젝트의 변경 사항을 저장할까요?', {
-        title: 'MotionKit Studio', buttons: 'YesNoCancel',
+      const name = current.current.snapshot.project.name.trim() || '새 캐릭터'
+      const buttons = { yes: '저장', no: '버리기', cancel: '취소' }
+      const answer = await message('‘' + name + '’의 변경 사항을 저장할까요?', {
+        title: 'MotionKit Studio', buttons,
       })
+      return answer === buttons.yes ? 'Yes' : answer === buttons.no ? 'No' : 'Cancel'
     }, async () => { await write() })
   }
   function switchTo(kind: 'new' | 'example' | 'open' | Snapshot) {
@@ -109,19 +116,23 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, posing = false
     })
   }
 
-  const hasPose = useEffectEvent(() => posing)
+  const hasDraft = useEffectEvent(() => {
+    if (!draft) return false
+    setError(draft === 'pose' ? '임시 자세를 기록하거나 취소한 후 닫아 주세요.'
+      : '뼈대 변경을 적용하거나 취소한 후 닫아 주세요.')
+    return true
+  })
   useEffect(() => {
     if (!isTauri()) return
     const app = getCurrentWindow()
     const listen = app.onCloseRequested(event => {
-      if (hasPose()) {
+      if (hasDraft()) {
         event.preventDefault()
-        setError('임시 자세를 기록하거나 취소한 후 닫아 주세요.')
         return
       }
       if (!active.current && !current.current.dirty) return
       event.preventDefault()
-      void command(async () => { if (await leave()) await app.destroy() })
+      void command(async () => { if (await leave() && !hasDraft()) await app.destroy() })
     })
     const stop = startRecovery(() => current.current, async (...args) => {
       if (active.current) return args[1]
@@ -146,7 +157,7 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, posing = false
     const action = event.code
     if (!['KeyS', 'KeyO', 'KeyN'].includes(action)) return
     event.preventDefault()
-    if (event.repeat || posing || copies.length || document.querySelector('dialog[open]')) return
+    if (event.repeat || draft || copies.length || document.querySelector('dialog[open]')) return
     if (action === 'KeyS') void store(event.shiftKey)
     else void switchTo(action === 'KeyN' ? 'new' : 'open')
   })
@@ -155,7 +166,7 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, posing = false
     return () => window.removeEventListener('keydown', shortcut)
   },[])
   return {
-    ...doc, busy: !!busy || posing, switching: busy === 'switch' || posing, posing, commit, switchTo, store,
+    ...doc, busy: !!busy || !!draft, switching: busy === 'switch' || !!draft, draft, commit, switchTo, store,
     error, clearError: () => setError(''), copies, dismiss: () => setCopies([]),
   }
 }
@@ -168,7 +179,8 @@ export function FileControls({ file }: {file: ReturnType<typeof useDocument>}) {
   }, [file.copies])
   return <>
     <span role="status" className={'save-state' + (file.dirty ? ' dirty' : '')}>
-      {file.posing ? '임시 자세' : file.busy ? '처리 중…' : file.dirty ? '● 미저장' : file.path ? '저장됨' : ''}
+      {file.draft === 'pose' ? '임시 자세' : file.draft === 'rig' ? '변경 비교'
+        : file.busy ? '처리 중…' : file.dirty ? '● 미저장' : file.path ? '저장됨' : ''}
     </span>
     <span className="grow" />
     <nav className="files" aria-label="프로젝트">

@@ -79,6 +79,7 @@ export default function App() {
   const [exporting,setExporting] = useState(false)
   const [missing,setMissing] = useState<{id:string,base:Snapshot}>()
   const [manual,setManual] = useState<Project>()
+  const [pending, setPending] = useState<RigPreview>()
   const [auto,setAuto] = useState(true)
   const [drag,setDrag] = useState<{base:Pose,pose:Pose}>()
   const file = useDocument(next => {
@@ -95,7 +96,7 @@ export default function App() {
     setOptions(defaults)
     setRange(undefined)
     setFrame(0)
-  },!!manual)
+  }, manual ? 'pose' : pending ? 'rig' : undefined)
   const { snapshot } = file
   const [history, setHistory] = useState(() => new History(snapshot))
   const [tool, setTool] = useState<Artwork['tool']>(null)
@@ -105,7 +106,6 @@ export default function App() {
   const [selected, setSelected] = useState('head')
   const [slotId, setSlotId] = useState<string>()
   const [setup, setSetup] = useState(false)
-  const [pending, setPending] = useState<RigPreview>()
   const [clipId, setClipId] = useState(project.clips[0].id)
   const clip = project.clips.find(c => c.id === clipId)!
   const [frame, setFrame] = useState(0)

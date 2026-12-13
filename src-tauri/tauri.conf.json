@@ -27,6 +27,14 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "useLocalToolsDir": true,
+    "windows": {
+      "webviewInstallMode": { "type": "offlineInstaller" },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Korean"]
+      }
+    },
     "icon": ["icons/icon.png", "icons/icon.ico"]
   }
 }
