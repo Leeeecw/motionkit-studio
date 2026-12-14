@@ -1,8 +1,14 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { sample } from '../src/animation/pose'
+import { orderAt } from '../src/animation/slotOrder'
 import { createProject, type Snapshot } from '../src/project/model'
 import { History } from '../src/project/history'
 import { dragTransform, previewRig, type RigEdit } from '../src/rig/edit'
+
+vi.mock('../src/animation/slotOrder', async importOriginal => {
+  const actual = await importOriginal<typeof import('../src/animation/slotOrder')>()
+  return { ...actual, orderAt: vi.fn(actual.orderAt) }
+})
 
 function scene(): Snapshot {
   const project = createProject()
@@ -153,4 +159,44 @@ it('checks drawOrder-only clips and respects frame 0 drawOrder overrides on base
   expect(orderEdit.affected).toContain('attack_heavy')
   expect(orderEdit.frames.get('attack_heavy')).toBe(0)
   expect(orderEdit.affected).not.toContain('cast')
+})
+
+it('checks drawOrder on base order edits in O(1) without scanning all frames', () => {
+  const s = scene()
+  s.project.clips = [{
+    ...s.project.clips[0],
+    endFrame: 10000,
+    drawOrder: [{ frame: 0, ids: ['1', '0', '2'] }],
+  }]
+
+  vi.mocked(orderAt).mockClear()
+  const result = previewRig(s, { type: 'order', id: '1', direction: -1 })
+
+  expect(result.affected).toEqual([])
+  expect(vi.mocked(orderAt).mock.calls.length).toBeLessThanOrEqual(2)
+})
+
+it('detects affected clips at frame 0 for all base order edit cases', () => {
+  const s = scene()
+  // clips[0] (idle_loop): bone keys, no drawOrder -> affected at frame 0
+  // clips[1] (attack): bone keys + frame 0 drawOrder -> NOT affected
+  s.project.clips[1].drawOrder = [{ frame: 0, ids: ['1', '0', '2'] }]
+  // clips[2] (attack_heavy): bone keys + frame 12 drawOrder -> affected at frame 0
+  s.project.clips[2].tracks['c.r'] = [{ frame: 0, value: 0, curve: 'linear' }]
+  s.project.clips[2].drawOrder = [{ frame: 12, ids: ['1', '0', '2'] }]
+  // clips[3] (cast): drawOrder-only, frame 0 -> NOT affected
+  s.project.clips[3].drawOrder = [{ frame: 0, ids: ['1', '0', '2'] }]
+  // clips[4] (hurt): drawOrder-only, frame 12 -> affected at frame 0
+  s.project.clips[4].drawOrder = [{ frame: 12, ids: ['1', '0', '2'] }]
+  // clips[5] (die): event-only -> affected at frame 0
+  s.project.clips[5].events.push({ id: 'ev', name: 'clear_vfx', time: 0.2 })
+  // clips[6] (low_health_loop), clips[7] (relaxed_loop): empty -> NOT affected
+
+  const moved = previewRig(s, { type: 'order', id: '1', direction: -1 })
+  expect(moved.affected).toEqual(['idle_loop', 'attack_heavy', 'hurt', 'die'])
+  for (const id of moved.affected) expect(moved.frames.get(id)).toBe(0)
+
+  const unchanged = previewRig(s, { type: 'order', id: '0', direction: -1 })
+  expect(unchanged.next).toBe(s)
+  expect(unchanged.affected).toEqual([])
 })

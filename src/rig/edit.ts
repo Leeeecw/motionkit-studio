@@ -170,25 +170,26 @@ export function previewRig(s: Snapshot, edit: RigEdit): RigPreview {
     }
   }
   const frames = new Map<string, number>()
-  if (next !== s && ['transform','pivot','parent','bind','order'].includes(edit.type)) {
-    const beforeBase = s.project.slots.map(slot => slot.id)
-    const afterBase = next.project.slots.map(slot => slot.id)
-    for (const clip of s.project.clips) {
-      const hasTracks = Object.values(clip.tracks).some(keys => keys.length)
-      const hasOrder = !!clip.drawOrder?.length
-      if (!hasTracks) {
-        if (!clip.events.length && !hasOrder) continue
-        const hit = edit.type === 'order' ? orderChanged(beforeBase, afterBase, clip, 0) : changed(before, after, edit)
-        if (hit) frames.set(clip.id, 0)
-        continue
+  if (next !== s) {
+    if (edit.type === 'order') {
+      const beforeBase = s.project.slots.map(slot => slot.id)
+      const afterBase = next.project.slots.map(slot => slot.id)
+      // shortcut: assumes every drawOrder key stores full slot order, re-check if partial/inherit keys are added
+      for (const clip of s.project.clips) {
+        if (!Object.values(clip.tracks).some(keys => keys.length) && !clip.events.length && !clip.drawOrder?.length) continue
+        if (orderChanged(beforeBase, afterBase, clip, 0)) frames.set(clip.id, 0)
       }
-      for (let frame = 0; frame <= clip.endFrame; frame++) {
-        const hit = edit.type === 'order'
-          ? orderChanged(beforeBase, afterBase, clip, frame)
-          : changed(sample(s.project, clip.id, frame), sample(next.project, clip.id, frame), edit)
-        if (!hit) continue
-        frames.set(clip.id, frame)
-        break
+    } else if (['transform', 'pivot', 'parent', 'bind'].includes(edit.type)) {
+      for (const clip of s.project.clips) {
+        if (!Object.values(clip.tracks).some(keys => keys.length)) {
+          if ((clip.events.length || clip.drawOrder?.length) && changed(before, after, edit)) frames.set(clip.id, 0)
+          continue
+        }
+        for (let frame = 0; frame <= clip.endFrame; frame++) {
+          if (!changed(sample(s.project, clip.id, frame), sample(next.project, clip.id, frame), edit)) continue
+          frames.set(clip.id, frame)
+          break
+        }
       }
     }
   }
