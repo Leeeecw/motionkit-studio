@@ -7,10 +7,11 @@ import { sample } from '../src/animation/pose'
 import { validate } from '../src/project/storage'
 import { previewRig } from '../src/rig/edit'
 import type { Project, Keyframe } from '../src/project/model'
+import { editClip } from '../src/timeline/edit'
 import { checkExport } from '../src/export/check'
-import { toSpine } from '../src/export/spine'
+import { toSpine, orderOffsets } from '../src/export/spine'
 import { encode42 } from '../src/export/binary'
-import { pngRequest } from '../src/export/request'
+import { bundleRequest, pngRequest } from '../src/export/request'
 
 function readBoth(project:Project, scale:number) {
   const data = toSpine(project,scale)
@@ -139,4 +140,62 @@ it('includes hidden art and unique names, excludes opt-outs and warns about setu
   expect(checkExport(p).some(i => i.severity === 'error' && i.clipId === 'extra')).toBe(true)
   p.slots.find(s => s.id === 'eye_attach_slot')!.excluded = true
   expect(checkExport(p).some(i => i.slotId === 'eye_attach_slot')).toBe(true)
+})
+
+it('exports animated draw order to PNG, JSON, and binary 4.2 with excluded slots and events', () => {
+  const snapshot = importLegacy(lumi)
+  const art = snapshot.project.slots.filter(s => s.kind === 'art')
+  const first = art[0], middle = art[1], second = art[2]
+  middle.excluded = true
+
+  const allIds = snapshot.project.slots.map(s => s.id)
+  const swappedIds = [...allIds]
+  const i1 = swappedIds.indexOf(first.id), i2 = swappedIds.indexOf(second.id)
+  ;[swappedIds[i1], swappedIds[i2]] = [swappedIds[i2], swappedIds[i1]]
+
+  let project = editClip(snapshot.project, 'idle_loop', { type: 'setOrder', frame: 12, ids: swappedIds }).project
+  project = editClip(project, 'idle_loop', { type: 'setOrder', frame: 24, ids: allIds }).project
+  project = editClip(project, 'idle_loop', { type: 'event', frame: 25, name: 'attack_slash_start' }).project
+
+  const base = project.slots.filter(s => !s.excluded).map(s => s.id)
+  const front = swappedIds.filter(id => id !== middle.id)
+
+  expect(orderOffsets(base, front)).toEqual([
+    { slot: first.id, offset: front.indexOf(first.id) - base.indexOf(first.id) },
+    { slot: second.id, offset: front.indexOf(second.id) - base.indexOf(second.id) },
+  ])
+  expect(orderOffsets(base, base)).toEqual([])
+
+  for (const data of readBoth(project, 1)) {
+    const skeleton = new Skeleton(data)
+    const anim = data.findAnimation('idle_loop')!
+    expect(anim.duration).toBeCloseTo(60 / 30, 5)
+    for (const frame of [11, 12, 23, 24, 12, 0]) {
+      skeleton.setToSetupPose()
+      anim.apply(skeleton, -1, frame / 30, false, [], 1, MixBlend.replace, MixDirection.mixIn)
+      expect(skeleton.drawOrder.map(s => s.data.name))
+        .toEqual(frame >= 12 && frame < 24 ? front : base)
+    }
+    const events: SpineEvent[] = []
+    skeleton.setToSetupPose()
+    anim.apply(skeleton, -1, 60 / 30, false, events, 1, MixBlend.replace, MixDirection.mixIn)
+    const slash = events.find(e => e.data.name === 'attack_slash_start')
+    expect(slash?.time).toBeCloseTo(25 / 30, 5)
+  }
+
+  const artBase = project.slots.filter(s => s.kind === 'art' && !s.excluded).map(s => s.id)
+  const artFront = front.filter(id => artBase.includes(id))
+  const snap = { ...snapshot, project }
+  for (const frame of [11, 12, 23, 24]) {
+    expect(pngRequest(snap, 'idle_loop', frame).layers.map(l => l.part.id))
+      .toEqual(frame >= 12 && frame < 24 ? artFront : artBase)
+  }
+  expect(pngRequest(snap, null, 12).layers.map(l => l.part.id)).toEqual(artBase)
+  expect(bundleRequest(project).regions.map(r => r.id)).toEqual(artBase)
+
+  const orderOnly = editClip({ ...snapshot.project }, 'idle_loop', {
+    type: 'setOrder', frame: 12, ids: swappedIds,
+  }).project
+  orderOnly.clips[0].tracks = {}
+  expect(checkExport(orderOnly).some(i => i.severity === 'warning' && i.clipId === 'idle_loop')).toBe(false)
 })

@@ -25,7 +25,7 @@ export function checkExport(p:Project):Issue[] {
       issues.push({severity:'error',clipId,description:clip.name + ' · 게임 이름을 지정하세요.'})
     } else if (clips.some(c => c !== clip && c.gameName?.trim() === name)) {
       issues.push({severity:'error',clipId,description:clip.name + ' · 게임 이름 중복 · ' + name})
-    } else if (!Object.values(clip.tracks).some(keys => keys.length)) {
+    } else if (!Object.values(clip.tracks).some(keys => keys.length) && !clip.drawOrder?.length) {
       issues.push({severity:'warning',clipId,description:clip.name + ' · 키가 없어 기본 자세로 출력합니다.'})
     }
   }

@@ -11,6 +11,7 @@ type Attachment = {x:number,y:number,width:number,height:number}
 interface Animation {
   bones: Record<string,Tracks>
   events?: {time:number,name:EventName}[]
+  drawOrder?: {time:number,offsets:{slot:string,offset:number}[]}[]
 }
 export interface SpineData {
   skeleton: {spine:string,x:number,y:number,width:number,height:number,fps:number,images:string}
@@ -33,6 +34,16 @@ function keyTime(frame:number, afterHold:boolean) {
   const rounded = new Float32Array([time])
   new Uint32Array(rounded.buffer)[0]--
   return rounded[0]
+}
+
+export function orderOffsets(base: string[], target: string[]): { slot: string, offset: number }[] {
+  const offsets: { slot: string, offset: number }[] = []
+  for (let i = 0; i < base.length; i++) {
+    const slot = base[i]
+    const offset = target.indexOf(slot) - i
+    if (offset) offsets.push({ slot, offset })
+  }
+  return offsets
 }
 
 function bake(p:Project,clip:Clip,scale:number,root:string):Animation {
@@ -69,9 +80,18 @@ function bake(p:Project,clip:Clip,scale:number,root:string):Animation {
       keys.push(held ? {time,value,curve:'stepped'} : {time,value})
     }
   }
+  const result: Animation = { bones }
   // Spine interprets an empty event array as a timeline of undefined duration.
-  if (!clip.events.length) return {bones}
-  return {bones,events:orderedEvents(clip.events).map(({time,name}) => ({time,name}))}
+  if (clip.events.length) result.events = orderedEvents(clip.events).map(({time,name}) => ({time,name}))
+  if (clip.drawOrder?.length) {
+    const included = new Set(p.slots.filter(s => !s.excluded).map(s => s.id))
+    const base = p.slots.filter(s => !s.excluded).map(s => s.id)
+    result.drawOrder = clip.drawOrder.map(key => ({
+      time: keyTime(key.frame, true),
+      offsets: orderOffsets(base, key.ids.filter(id => included.has(id))),
+    }))
+  }
+  return result
 }
 
 export function toSpine(p:Project,scale:number):SpineData {

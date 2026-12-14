@@ -63,11 +63,13 @@ export function encode42(data:SpineData):Uint8Array {
   for (const name of eventNames) {
     str(name); uint(0); floats(0); str(''); uint(0)
   }
+  const slotIndex = new Map(slots.map((s, i) => [s.name, i]))
   uint(Object.keys(animations).length)
   for (const [name,animation] of Object.entries(animations)) {
     str(name)
     const tracks = Object.entries(animation.bones)
-    uint(tracks.reduce((n,[,t]) => n+Object.keys(t).length,Number(!!animation.events)))
+    uint(tracks.reduce((n,[,t]) => n+Object.keys(t).length,
+      Number(!!animation.events) + Number(!!animation.drawOrder?.length)))
     uint(0) // slot timelines
     uint(tracks.length)
     for (const [bone,t] of tracks) {
@@ -83,7 +85,16 @@ export function encode42(data:SpineData):Uint8Array {
         })
       }
     }
-    bytes.push(0,0,0,0,0,0) // constraint, deform and draw order timelines
+    bytes.push(0,0,0,0,0) // constraint and deform timelines
+    uint(animation.drawOrder?.length ?? 0)
+    for (const key of animation.drawOrder ?? []) {
+      floats(key.time)
+      uint(key.offsets.length)
+      for (const { slot, offset } of key.offsets) {
+        uint(slotIndex.get(slot)!)
+        uint(offset >>> 0)
+      }
+    }
     uint(animation.events?.length ?? 0)
     for (const e of animation.events ?? []) {
       floats(e.time); uint(eventNames.indexOf(e.name)); uint(0); floats(0); uint(0)

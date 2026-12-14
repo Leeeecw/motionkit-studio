@@ -1,4 +1,5 @@
 import { sample } from '../animation/pose'
+import { orderAt } from '../animation/slotOrder'
 import { sourceSize } from '../art/mask'
 import type { ArtSlot, Project, Snapshot } from '../project/model'
 import { base64 } from '../project/storage'
@@ -18,7 +19,12 @@ export function bundleRequest(p:Project) {
 export function pngRequest(snapshot:Snapshot,clipId:string|null,frame:number) {
   const p = snapshot.project
   const pose = sample(p,clipId,frame)
-  const slots = artwork(p)
+  const clip = clipId ? p.clips.find(c => c.id === clipId) : undefined
+  const byId = new Map(p.slots.map(s => [s.id, s]))
+  const ordered = clip
+    ? orderAt(p.slots.map(s => s.id), clip.drawOrder ?? [], frame).map(id => byId.get(id)!)
+    : p.slots
+  const slots = ordered.filter((s):s is ArtSlot => s.kind === 'art' && !s.excluded)
   if (!slots.length) throw new Error('내보낼 그림이 없습니다.')
   const corners = slots.flatMap(s => pose.slots[s.id].corners)
   const x = corners.map(v => v.x), y = corners.map(v => v.y)
