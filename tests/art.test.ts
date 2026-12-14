@@ -6,6 +6,7 @@ import { sample } from '../src/animation/pose'
 import { History } from '../src/project/history'
 import { createProject, type ArtSlot, type Snapshot } from '../src/project/model'
 import { validate } from '../src/project/storage'
+import { editClip } from '../src/timeline/edit'
 
 beforeEach(() => {
   vi.stubGlobal('createImageBitmap', async (file: File) => {
@@ -166,4 +167,36 @@ it('keeps every oriented JPEG row when splitting at a different display size', a
   }
   expect(composite.getImageData(0,0,2,3).data).toEqual(original.getImageData(0,0,2,3).data)
   expect(composite.getImageData(0,2,1,1).data[0]).toBeGreaterThan(200)
+})
+
+it('reconciles clip draw order keys across addImage and split, and restores both with one undo', async () => {
+  const initial = await start()
+  const [base] = parts(initial)
+  const reversed = [...initial.project.slots.map(s => s.id)].reverse()
+  const keyed: Snapshot = {
+    ...initial,
+    project: editClip(initial.project, initial.project.clips[0].id, {
+      type: 'setOrder', frame: 12, ids: reversed,
+    }).project,
+  }
+  const history = new History(keyed)
+  const added = await addImage(keyed, picture(3))
+  validate(added)
+  const newSlot = parts(added).at(-1)!
+  expect(added.project.clips[0].drawOrder?.[0].ids).toEqual([base.id, newSlot.id, 'slash_mesh', 'eye_attach_slot'])
+  history.commit(added)
+
+  const divided = split(added, base.id, mask(255, 0, 0, 0))
+  validate(divided)
+  const child = parts(divided).find(s => s.splitFrom === base.id)!
+  const ids = divided.project.clips[0].drawOrder?.[0].ids ?? []
+  expect(ids.indexOf(child.id)).toBe(ids.indexOf(base.id) + 1)
+  history.commit(divided)
+
+  const undoneSplit = history.undo()
+  expect(undoneSplit).toBe(added)
+  expect(undoneSplit.project.clips[0].drawOrder?.[0].ids).not.toContain(child.id)
+  const undoneAdd = history.undo()
+  expect(undoneAdd).toBe(keyed)
+  expect(undoneAdd.project.clips[0].drawOrder?.[0].ids).toEqual(reversed)
 })

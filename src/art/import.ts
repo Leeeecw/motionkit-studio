@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import { withSlots } from '../animation/slotOrder'
 import type { ArtSlot, Bone, Snapshot } from '../project/model'
 import { editable } from './mask'
 
@@ -28,7 +29,7 @@ export async function addImage(s: Snapshot, file: File): Promise<Snapshot> {
     assetId, width, height, sourceSize: { width, height }, px: width / 2, py: height / 2,
     hidden: false, locked: false, excluded: false }
   return { ...s, assets: new Map(s.assets).set(assetId, bytes),
-    project: { ...s.project, bones: [...s.project.bones, bone], slots: [...s.project.slots, slot] } }
+    project: withSlots({ ...s.project, bones: [...s.project.bones, bone] }, [...s.project.slots, slot]) }
 }
 
 export async function replaceImage(s: Snapshot, slotId: string, file: File): Promise<Snapshot> {

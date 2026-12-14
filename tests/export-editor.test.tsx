@@ -109,3 +109,25 @@ it('targets unbound effect slots in setup and offers missing effect slots', asyn
   await click('공격 효과 슬롯 추가')
   expect(button('슬롯 선택 · 공격 효과')?.getAttribute('aria-pressed')).toBe('true')
 })
+
+it('updates drawOrder keys when restoring a missing effect slot', async () => {
+  vi.mocked(invoke).mockClear()
+  const project = createProject()
+  project.slots.pop()
+  project.version = 2
+  project.clips[0].drawOrder = [{ frame: 12, ids: project.slots.map(s => s.id) }]
+  vi.mocked(invoke).mockImplementation(async (name, args) => {
+    if (name === 'read_project') return {project,assets:{},masks:{}}
+    if (name !== 'write_project') throw new Error(name)
+    return (args as {request:WriteRequest}).request.revision
+  })
+  vi.mocked(save).mockResolvedValueOnce('복구.mks')
+  await click('프로젝트 열기')
+  await click('내보내기')
+  await click('필수 효과 슬롯을 포함하세요 · slash_mesh')
+  await click('공격 효과 슬롯 추가')
+  await click('저장 (')
+  const writeCall = vi.mocked(invoke).mock.calls.find(([name]) => name === 'write_project')
+  const savedProject = (writeCall?.[1] as {request:WriteRequest}).request.project
+  expect(savedProject.clips[0].drawOrder?.[0].ids).toEqual(['eye_attach_slot', 'slash_mesh'])
+})

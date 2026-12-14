@@ -1,6 +1,7 @@
 import { FPS, type Channel, type Clip, type Curve, type EventName, type Keyframe, type Project, type Transform } from '../project/model'
 import { validCurve } from '../animation/curve'
 import { eventTime, orderedEvents } from '../animation/events'
+import { orderAt, validOrderKeys } from '../animation/slotOrder'
 
 export interface KeyRef { track: string, frame: number }
 export type CopiedKey = KeyRef & Keyframe
@@ -16,6 +17,9 @@ export type ClipEdit =
   | { type: 'move', selection: KeyRef[], delta: number }
   | { type: 'paste', keys: CopiedKey[], frame: number }
   | { type: 'delete', selection: KeyRef[] }
+  | { type: 'setOrder', frame: number, ids: string[] }
+  | { type: 'moveOrder', from: number, frame: number }
+  | { type: 'removeOrder', frame: number }
 
 export const channels: Channel[] = ['x','y','r','sx','sy']
 export const exportEnabled = (clip: Clip) => clip.exportEnabled ?? !!clip.gameName
@@ -31,11 +35,47 @@ export function copyKeys(clip: Clip, selection: KeyRef[]): CopiedKey[] {
 export function editClip(project: Project, clipId: string, action: ClipEdit): EditResult {
   const conflicts: KeyRef[] = []
   const reject = (error: string): EditResult => ({project, conflicts, error})
-  const apply = (clips: Clip[]): EditResult => ({project:{...project,clips}, conflicts})
+  const apply = (clips: Clip[], version = project.version): EditResult => ({project:{...project,version,clips}, conflicts})
   const clip = project.clips.find(c => c.id === clipId)
   if (!clip) return reject('동작을 찾을 수 없습니다.')
-  const replace = (next: Clip) => apply(project.clips.map(c => c === clip ? next : c))
+  const replace = (next: Clip, version = project.version) => apply(project.clips.map(c => c === clip ? next : c), version)
+  const collision = '키가 겹치거나 동작 범위를 벗어납니다.'
   switch (action.type) {
+    case 'setOrder':
+    case 'moveOrder':
+    case 'removeOrder': {
+      const baseIds = project.slots.map(s => s.id)
+      const drawOrder = structuredClone(clip.drawOrder ?? [])
+      if (action.type === 'setOrder') {
+        if (!validOrderKeys(baseIds, [{ frame: action.frame, ids: action.ids }], clip.endFrame)) {
+          return reject('그리기 순서가 올바르지 않습니다.')
+        }
+        const existing = drawOrder.find(k => k.frame === action.frame)
+        if (existing) existing.ids = [...action.ids]
+        else {
+          drawOrder.push({ frame: action.frame, ids: [...action.ids] })
+          drawOrder.sort((a, b) => a.frame - b.frame)
+        }
+      } else if (action.type === 'moveOrder') {
+        const existing = drawOrder.find(k => k.frame === action.from)
+        if (!existing) return reject('순서 키를 찾을 수 없습니다.')
+        if (!Number.isSafeInteger(action.frame) || action.frame < 0 || action.frame > clip.endFrame
+            || (action.frame !== action.from && drawOrder.some(k => k.frame === action.frame))) {
+          conflicts.push({ track: '그리기 순서', frame: action.frame })
+          return reject(collision)
+        }
+        existing.frame = action.frame
+        drawOrder.sort((a, b) => a.frame - b.frame)
+      } else {
+        const index = drawOrder.findIndex(k => k.frame === action.frame)
+        if (index < 0) return reject('순서 키를 찾을 수 없습니다.')
+        drawOrder.splice(index, 1)
+      }
+      if (!validOrderKeys(baseIds, drawOrder, clip.endFrame)) {
+        return reject('그리기 순서가 올바르지 않습니다.')
+      }
+      return replace({ ...clip, drawOrder }, 2)
+    }
     case 'event':
     case 'removeEvent': {
       const existing = clip.events.find(e => e.id === action.id)
@@ -71,9 +111,9 @@ export function editClip(project: Project, clipId: string, action: ClipEdit): Ed
   const bones = new Map(project.bones.map(b => [b.id,b]))
   const locked = (track: string) => bones.get(trackBone(track))?.locked
   const lockMessage = '잠긴 뼈의 키를 수정할 수 없습니다.'
-  const collision = '키가 겹치거나 동작 범위를 벗어납니다.'
   let endFrame = clip.endFrame
   let events = clip.events
+  const drawOrder = clip.drawOrder ? structuredClone(clip.drawOrder) : undefined
   const inserts: CopiedKey[] = []
   switch (action.type) {
     case 'curve': {
@@ -102,6 +142,15 @@ export function editClip(project: Project, clipId: string, action: ClipEdit): Ed
       for (const [track,keys] of Object.entries(tracks)) {
         if (keys.length) inserts.push({...keys[0],track,frame:endFrame})
       }
+      if (drawOrder?.length) {
+        const ids = orderAt(project.slots.map(s => s.id), drawOrder, 0)
+        const existing = drawOrder.find(k => k.frame === endFrame)
+        if (existing) existing.ids = ids
+        else {
+          drawOrder.push({ frame: endFrame, ids })
+          drawOrder.sort((a, b) => a.frame - b.frame)
+        }
+      }
       break
     case 'length': {
       endFrame = action.endFrame
@@ -113,6 +162,14 @@ export function editClip(project: Project, clipId: string, action: ClipEdit): Ed
           const frame = stretch ? Math.round(key.frame * endFrame / clip.endFrame) : key.frame
           if (key.frame !== frame && locked(track)) return reject(lockMessage)
           if (frame <= previous || frame > endFrame) conflicts.push({track,frame})
+          key.frame = previous = frame
+        }
+      }
+      if (drawOrder) {
+        let previous = -1
+        for (const key of drawOrder) {
+          const frame = stretch ? Math.round(key.frame * endFrame / clip.endFrame) : key.frame
+          if (frame <= previous || frame > endFrame) conflicts.push({track:'그리기 순서',frame})
           key.frame = previous = frame
         }
       }
@@ -166,5 +223,5 @@ export function editClip(project: Project, clipId: string, action: ClipEdit): Ed
   }
   if (conflicts.length) return reject(collision)
   for (const keys of Object.values(tracks)) keys.sort((a,b) => a.frame - b.frame)
-  return replace({...clip,tracks,endFrame,events})
+  return replace({...clip,tracks,endFrame,events,...(drawOrder !== undefined ? {drawOrder} : {})})
 }

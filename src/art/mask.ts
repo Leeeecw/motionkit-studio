@@ -1,5 +1,6 @@
 import { decode, encode, hasPngSignature } from 'fast-png'
 import type { Point, Pose } from '../animation/pose'
+import { withSlots } from '../animation/slotOrder'
 import type { ArtSlot, Bone, Snapshot } from '../project/model'
 
 export function sourceSize(s: Snapshot, slot: ArtSlot) {
@@ -64,7 +65,7 @@ export function split(s: Snapshot, slotId: string, mask: Uint8Array): Snapshot {
   const child: ArtSlot = { ...slot, name, id: crypto.randomUUID(), maskId: nextId, splitFrom: slot.id, boneId: bone.id }
   const slots = [...s.project.slots]
   slots.splice(slots.indexOf(slot), 1, { ...slot, maskId }, child)
-  return { ...s, masks, project: { ...s.project, slots, bones: [...s.project.bones, bone] } }
+  return { ...s, masks, project: withSlots({ ...s.project, bones: [...s.project.bones, bone] }, slots) }
 }
 
 export function partner(s: Snapshot, slot: ArtSlot) {

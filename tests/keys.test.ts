@@ -160,3 +160,76 @@ it('retains Lumi attack timing on cancellation and scales end events without ove
   expect(longer.clips[1].events.at(-1)?.time).toBe(59/30)
   validate({...snapshot,project:longer})
 })
+
+it('records draw order keys, upgrades project version to 2, and leaves slots and other clips intact', () => {
+  const snapshot = importLegacy(lumi)
+  const p = snapshot.project
+  const base = p.slots.map(s => s.id)
+  const front = [...base.slice(1), base[0]]
+  const otherBefore = structuredClone(p.clips[1])
+  const first = editClip(p, 'idle_loop', { type: 'setOrder', frame: 12, ids: front })
+  expect(first.error).toBeUndefined()
+  expect(first.project.version).toBe(2)
+  expect(first.project.slots).toEqual(p.slots)
+  expect(first.project.clips[1]).toEqual(otherBefore)
+  const second = editClip(first.project, 'idle_loop', { type: 'setOrder', frame: 24, ids: base })
+  expect(second.project.version).toBe(2)
+  expect(second.project.clips[0].drawOrder).toEqual([
+    { frame: 12, ids: front },
+    { frame: 24, ids: base },
+  ])
+})
+
+it('moves, removes, duplicates, loops, and validates draw order conflicts on trim or stretch', () => {
+  const p = setup()
+  p.clips[0].endFrame = 30
+  const base = p.slots.map(s => s.id)
+  const swapped = [...base].reverse()
+
+  const k1 = editClip(p, 'a', { type: 'setOrder', frame: 12, ids: swapped }).project
+  const k2 = editClip(k1, 'a', { type: 'setOrder', frame: 13, ids: base }).project
+  expect(editClip(k2, 'a', { type: 'setOrder', frame: 12, ids: base }).project.clips[0].drawOrder)
+    .toEqual([{ frame: 12, ids: base }, { frame: 13, ids: base }])
+
+  expect(editClip(k2, 'a', { type: 'setOrder', frame: 31, ids: swapped }).project).toBe(k2)
+  expect(editClip(k2, 'a', { type: 'setOrder', frame: 5, ids: [base[0]] }).project).toBe(k2)
+
+  const moveCollision = editClip(k2, 'a', { type: 'moveOrder', from: 12, frame: 13 })
+  expect(moveCollision.project).toBe(k2)
+  expect(moveCollision.conflicts).toContainEqual({ track: '그리기 순서', frame: 13 })
+  expect(editClip(k2, 'a', { type: 'moveOrder', from: 99, frame: 15 }).project).toBe(k2)
+  expect(editClip(k2, 'a', { type: 'moveOrder', from: 12, frame: 31 }).project).toBe(k2)
+
+  const moved = editClip(k2, 'a', { type: 'moveOrder', from: 12, frame: 20 })
+  expect(moved.error).toBeUndefined()
+  expect(moved.project.clips[0].drawOrder).toEqual([{ frame: 13, ids: base }, { frame: 20, ids: swapped }])
+
+  const stretchCollision = editClip(k2, 'a', { type: 'length', mode: 'stretch', endFrame: 10 })
+  expect(stretchCollision.project).toBe(k2)
+  expect(stretchCollision.conflicts).toContainEqual({ track: '그리기 순서', frame: 4 })
+
+  const trimCollision = editClip(k2, 'a', { type: 'length', mode: 'trim', endFrame: 12 })
+  expect(trimCollision.project).toBe(k2)
+  expect(trimCollision.conflicts).toContainEqual({ track: '그리기 순서', frame: 13 })
+
+  const stretched = editClip(moved.project, 'a', { type: 'length', mode: 'stretch', endFrame: 60 })
+  expect(stretched.project.clips[0].drawOrder).toEqual([{ frame: 26, ids: base }, { frame: 40, ids: swapped }])
+
+  const looped = editClip(moved.project, 'a', { type: 'loop' }).project
+  expect(looped.clips[0].drawOrder?.at(-1)).toEqual({ frame: 30, ids: base })
+  const zeroKey = editClip(looped, 'a', { type: 'setOrder', frame: 0, ids: swapped }).project
+  const relooped = editClip(zeroKey, 'a', { type: 'loop' }).project
+  expect(relooped.clips[0].drawOrder?.at(-1)).toEqual({ frame: 30, ids: swapped })
+
+  const duped = editClip(moved.project, 'a', { type: 'duplicate' }).project
+  expect(duped.clips[1].drawOrder).toEqual(moved.project.clips[0].drawOrder)
+  expect(duped.clips[1].drawOrder).not.toBe(moved.project.clips[0].drawOrder)
+  const fresh = editClip(moved.project, 'a', { type: 'add' }).project
+  expect(fresh.clips[1].drawOrder).toBeUndefined()
+
+  expect(editClip(moved.project, 'a', { type: 'removeOrder', frame: 99 }).project).toBe(moved.project)
+  const removedOne = editClip(moved.project, 'a', { type: 'removeOrder', frame: 13 }).project
+  const removedAll = editClip(removedOne, 'a', { type: 'removeOrder', frame: 20 }).project
+  expect(removedAll.version).toBe(2)
+  expect(removedAll.clips[0].drawOrder).toEqual([])
+})

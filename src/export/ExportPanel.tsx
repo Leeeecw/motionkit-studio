@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { save } from '@tauri-apps/plugin-dialog'
 import { ArrowRight, Check, FileArchive, Image, TriangleAlert, X } from 'lucide-react'
+import { withSlots } from '../animation/slotOrder'
 import { createProject, type Project, type Slot, type Snapshot } from '../project/model'
 import { writeOutput } from '../project/storage'
 import { checkExport, type Issue } from './check'
@@ -19,7 +20,7 @@ export function MissingPreset({id,project,apply,dismiss}:{
     if (slot) {
       const bone = template.bones.find(b => b.id === slot.boneId)!
       const bones = project.bones.some(b => b.id === bone.id) ? project.bones : [...project.bones,bone]
-      apply({...project,bones,slots:[...project.slots,slot]},slot)
+      apply(withSlots({...project,bones},[...project.slots,slot]),slot)
     }
   }
   return <div className="file-error">
