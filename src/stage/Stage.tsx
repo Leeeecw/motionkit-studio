@@ -4,6 +4,7 @@ import { autoDetectRenderer, Container, Matrix, Sprite, Texture, type Renderer }
 // Use Pixi's CSP-safe implementations instead of runtime shader JS generation.
 import 'pixi.js/unsafe-eval'
 import { sample, type Pose } from '../animation/pose'
+import { orderAt } from '../animation/slotOrder'
 import { boneKeyFrames, keyNeighbors, neighborFrame, type Preview } from '../animation/playback'
 import { eventLabels, eventsAt, slotFor } from '../animation/events'
 import { ArtOverlay, type Artwork } from '../art/ArtPanel'
@@ -136,6 +137,7 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const bounds = useMemo(() => clipBounds(camera.project, clipId), [camera.project, clipId])
+  const baseOrder = useMemo(() => project.slots.map(s => s.id), [project.slots])
   const keyFrames = useMemo(() => clip ? boneKeyFrames(clip.tracks) : [], [clip?.tracks])
   const { textures, error } = useTextures(snapshot)
   const scene = useMemo(() => new Container(), [])
@@ -233,6 +235,12 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
         group.alpha = guides.opacity / 100
         group.visible = true
       }
+      const ordered = (setup || !clip ? baseOrder : orderAt(baseOrder, clip.drawOrder ?? [], layerFrame))
+        .filter(id => sprites.has(id))
+      ordered.forEach((id, i) => {
+        const sprite = sprites.get(id)!
+        if (group.children[i] !== sprite) group.setChildIndex(sprite, i)
+      })
       const shown = direction ? sample(project, clip!.id, layerFrame) : pose
       for (const slot of project.slots) {
         const sprite = sprites.get(slot.id)
@@ -243,7 +251,7 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
       }
     }
     renderer.render(scene)
-  }, [renderer, scene, textures, project, pose, scale, x, y, frame, clip, guides, layers, keyFrames])
+  }, [renderer, scene, textures, project, pose, scale, x, y, frame, clip, guides, layers, keyFrames, setup, baseOrder])
 
   return <section className="stage" aria-label="미리보기">
     <div className="bar">

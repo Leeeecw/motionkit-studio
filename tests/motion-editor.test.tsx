@@ -256,3 +256,88 @@ it('renders neighboring key poses in key mode and hides missing directions or em
   await click('이벤트 적용')
   expect(ghosts()).toHaveLength(0)
 })
+
+it('previews keyed draw order independently across main and ghost layers without recreating sprites', async () => {
+  const goto = async (target: number) => {
+    while (+frame()! < target) await click('다음 프레임')
+    while (+frame()! > target) await click('이전 프레임')
+  }
+  await click('동작 추가')
+  const layers = [0, 1, 2].map(index => ({
+    arm: scene.children[index].children[3],
+    body: scene.children[index].children[4],
+  }))
+  const orderOf = (index: number) => {
+    const children = scene.children[index].children
+    return children.indexOf(layers[index].arm) > children.indexOf(layers[index].body) ? 'front' : 'behind'
+  }
+  const initialSprites = new Set(scene.children[2].children)
+
+  await goto(8)
+  await enter('위치 X', '25')
+  await goto(23)
+  await enter('위치 X', '40')
+
+  await goto(12)
+  await click('그리기 순서')
+  await click('오른팔 앞으로')
+  await click('순서 기록')
+  await goto(24)
+  await click('그리기 순서')
+  await click('기본 순서')
+  await click('순서 기록')
+
+  // Key ghost mode at frame 10: current (10) & prev (8) have arm behind body; next (23) has arm in front.
+  await goto(10)
+  await click('반복과 표시')
+  for (const name of ['이전 자세', '다음 자세']) await act(async () => input(name).click())
+  await choose('자세 기준', 'keys')
+  await click('미리보기 적용')
+  expect(orderOf(2)).toBe('behind')
+  expect(orderOf(0)).toBe('behind')
+  expect(orderOf(1)).toBe('front')
+
+  // Interval mode with gap 13 at frame 10: next layer samples frame 23 (arm in front).
+  await click('반복과 표시')
+  await choose('자세 기준', 'interval')
+  await enter('자세 간격', '13')
+  await act(async () => input('이전 자세').click())
+  await click('미리보기 적용')
+  expect(orderOf(2)).toBe('behind')
+  expect(orderOf(1)).toBe('front')
+
+  // Forward to 24 (base order) and reverse scrub 24 -> 12 -> 11.
+  await goto(24)
+  expect(orderOf(2)).toBe('behind')
+  await goto(12)
+  expect(orderOf(2)).toBe('front')
+  await goto(11)
+  expect(orderOf(2)).toBe('behind')
+  expect(new Set(scene.children[2].children)).toEqual(initialSprites)
+
+  // Undo & redo update rendered order; clip switch uses each clip's own order; setup uses base order.
+  await goto(12)
+  expect(orderOf(2)).toBe('front')
+  await click('실행 취소')
+  await click('실행 취소')
+  expect(orderOf(2)).toBe('behind')
+  await click('다시 실행')
+  expect(orderOf(2)).toBe('front')
+
+  await click('대기 ·')
+  await goto(12)
+  expect(orderOf(2)).toBe('behind')
+  await click('새 동작 ·')
+  await goto(12)
+  expect(orderOf(2)).toBe('front')
+
+  await click('뼈대 설정')
+  expect(orderOf(2)).toBe('behind')
+  await click('슬롯 선택 · 오른팔')
+  await click('슬롯 잠금')
+  await click('애니메이션')
+  await click('그리기 순서')
+  expect(button('오른팔 앞으로')?.disabled).toBe(true)
+  expect(button('오른팔 뒤로')?.disabled).toBe(true)
+  await click('순서 편집 취소')
+})

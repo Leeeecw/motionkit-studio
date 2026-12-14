@@ -9,6 +9,7 @@ import type { Preview } from '../animation/playback'
 import { PreviewPanel } from './PreviewPanel'
 import { CurvePanel } from './CurvePanel'
 import { EventLane } from './EventLane'
+import { OrderLane } from './OrderLane'
 
 interface Props {
   preview:Preview
@@ -54,7 +55,10 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
   const ticks = [0]
   while (ticks[ticks.length - 1] + step * 1.5 <= end) ticks.push(ticks[ticks.length - 1] + step)
   ticks.push(end)
-  const times = useMemo(() => [...new Set(rows.flatMap(row => row.keys.map(k => k.frame)))].sort((a,b) => a-b), [rows])
+  const times = useMemo(() => [...new Set([
+    ...rows.flatMap(row => row.keys.map(k => k.frame)),
+    ...(clip.drawOrder ?? []).map(k => k.frame),
+  ])].sort((a,b) => a-b), [rows, clip.drawOrder])
   const prev = times.findLast(t => t < frame)
   const next = times.find(t => t > frame)
 
@@ -156,7 +160,7 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
       <button title="선택 키 삭제" disabled={disabled || !selection.length} onClick={() => edit({type:'delete',selection})}><Trash2 /></button>
       <button title="곡선 편집 · 다음 키가 있는 시작 키 하나 선택" disabled={disabled || !finish || row?.bone.locked}
         onClick={() => { seek(frame); open('curve') }}><Spline />곡선</button>
-      <button title="첫 자세를 마지막에 복사" disabled={disabled || !Object.keys(clip.tracks).length}
+      <button title="첫 자세를 마지막에 복사" disabled={disabled || (!Object.keys(clip.tracks).length && !clip.drawOrder?.length)}
         onClick={() => edit({type:'loop'})}><Repeat1 />첫 자세</button>
       <span className="grow" />
       <span className="number key-time">{(frame/FPS).toFixed(2)} / {(end/FPS).toFixed(2)}초</span>
@@ -185,6 +189,7 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
         </div>
       </div>
       <EventLane {...{project,clip,frame,seek,select,edit,disabled,left,handlers}} />
+      <OrderLane {...{project,clip,frame,seek,edit,disabled,left,handlers}} />
       {rows.map(({track,bone,channel,keys}) => <div className="track" key={track} data-track={track}>
         <button aria-pressed={selected === bone.id} disabled={disabled} onClick={() => {pick(undefined);select(bone.id)}}>
           {bone.locked ? <Lock /> : <Diamond />}<span className="truncate">{bone.name}</span><small>{labels[channel]}</small>
