@@ -56,6 +56,16 @@ const choose = (label:string,value:string) => act(async () => {
   el.dispatchEvent(new Event('change',{bubbles:true}))
 })
 const frame = () => find('.readout b')?.textContent
+const goto = async (target:number) => {
+  const lane = host.querySelector<HTMLDivElement>('.ruler .lane')!
+  const end = Number(host.querySelector('.readout')?.textContent?.match(/\/\s*(\d+)/)?.[1])
+  lane.getBoundingClientRect = () => ({left:0,width:end} as DOMRect)
+  await act(async () => {
+    lane.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:1,clientX:target}))
+    lane.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,pointerId:1,clientX:target}))
+  })
+  expect(frame()).toBe(String(target))
+}
 
 it('validates Bezier handles, updates the sampled rotation and undoes together', async () => {
   await act(async () => find('[data-track="head.r"] button[data-frame="0"]')!.click())
@@ -196,10 +206,6 @@ it('preserves ghost gap across key mode and leaves document clean on cancel', as
 })
 
 it('renders neighboring key poses in key mode and hides missing directions or empty clips', async () => {
-  const goto = async (target: number) => {
-    while (+frame()! < target) await click('다음 프레임')
-    while (+frame()! > target) await click('이전 프레임')
-  }
   const poses = () => scene.children[2].children.map(s => ({ x: s.x, y: s.y }))
   const layerPoses = (index: number) => scene.children[index].children.map(s => ({ x: s.x, y: s.y }))
 
@@ -258,10 +264,6 @@ it('renders neighboring key poses in key mode and hides missing directions or em
 })
 
 it('previews keyed draw order independently across main and ghost layers without recreating sprites', async () => {
-  const goto = async (target: number) => {
-    while (+frame()! < target) await click('다음 프레임')
-    while (+frame()! > target) await click('이전 프레임')
-  }
   await click('동작 추가')
   const layers = [0, 1, 2].map(index => ({
     arm: scene.children[index].children[3],

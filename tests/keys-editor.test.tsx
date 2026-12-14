@@ -45,6 +45,16 @@ const enter = (label:string, value:string) => act(async () => {
   el.dispatchEvent(new KeyboardEvent('keydown',{code:'Enter', key:'Enter', bubbles:true}))
 })
 const frame = () => document.querySelector('.readout b')?.textContent
+const goto = async (target:number) => {
+  const lane = document.querySelector<HTMLDivElement>('.ruler .lane')!
+  const end = Number(document.querySelector('.readout')?.textContent?.match(/\/\s*(\d+)/)?.[1])
+  lane.getBoundingClientRect = () => ({left:0,width:end} as DOMRect)
+  await act(async () => {
+    lane.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:1,clientX:target}))
+    lane.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,pointerId:1,clientX:target}))
+  })
+  expect(frame()).toBe(String(target))
+}
 const mark = (track:string, frame:number) => document.querySelector<HTMLButtonElement>(
   '[data-track="' + track + '"] button[data-frame="' + frame + '"]')
 
@@ -157,10 +167,6 @@ it('keeps Lumi attack intact after length conflicts, then applies settings in on
 }))
 
 it('records, moves, deletes and undoes draw order keys from the timeline', () => editor(async () => {
-  const goto = async (target: number) => {
-    while (+frame()! < target) await click('다음 프레임')
-    while (+frame()! > target) await click('이전 프레임')
-  }
   await goto(12)
   await click('그리기 순서')
   expect(document.querySelector('dialog[open]')?.textContent).toContain('순서 키를 저장하면 구버전에서 열 수 없습니다')
@@ -295,10 +301,6 @@ it('stops playback and freezes frame when opening order editor', () => editor(as
 }))
 
 it('preserves draft order across moveOrder, shows conflicts inside dialog, and skips no-op undo', () => editor(async () => {
-  const goto = async (target: number) => {
-    while (+frame()! < target) await click('다음 프레임')
-    while (+frame()! > target) await click('이전 프레임')
-  }
   const orderNames = () => Array.from(document.querySelectorAll('dialog[open] .order-row span')).map(el => el.textContent)
   const armAhead = () => {
     const names = orderNames()
@@ -376,10 +378,6 @@ it('preserves draft order across moveOrder, shows conflicts inside dialog, and s
 }))
 
 it('evaluates editClip once per moveOrder action across no-op, conflict, and success', () => editor(async () => {
-  const goto = async (target: number) => {
-    while (+frame()! < target) await click('다음 프레임')
-    while (+frame()! > target) await click('이전 프레임')
-  }
   const orderNames = () => Array.from(document.querySelectorAll('dialog[open] .order-row span')).map(el => el.textContent)
   const armAhead = () => {
     const names = orderNames()
