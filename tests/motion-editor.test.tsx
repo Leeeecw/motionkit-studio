@@ -157,3 +157,31 @@ it('loops the preview at half speed, compares both poses, and leaves setup and f
   expect(find('.ground-line')).toBeNull()
   expect(scene.children.filter(layer => layer.alpha === 0.35)).toHaveLength(0)
 })
+
+it('preserves ghost gap across key mode and leaves document clean on cancel', async () => {
+  await click('반복과 표시')
+  await enter('자세 간격', '4')
+  await click('미리보기 적용')
+
+  await click('반복과 표시')
+  await choose('자세 기준', 'keys')
+  expect(input('자세 간격').disabled).toBe(true)
+  await click('미리보기 적용')
+
+  await click('반복과 표시')
+  const mode = () => host.querySelector<HTMLSelectElement>('select[aria-label="자세 기준"]')!
+  expect(mode().value).toBe('keys')
+  expect(input('자세 간격').disabled).toBe(true)
+
+  await choose('자세 기준', 'interval')
+  const gap = input('자세 간격')
+  expect(gap.disabled).toBe(false)
+  expect(gap.value).toBe('4')
+
+  await act(async () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === '취소')!.click())
+  await click('반복과 표시')
+  expect(mode().value).toBe('keys')
+  expect(input('자세 간격').disabled).toBe(true)
+  expect(find('.save-state.dirty')).toBeNull()
+  expect(button('실행 취소')?.disabled).toBe(true)
+})

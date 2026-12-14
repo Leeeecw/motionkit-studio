@@ -2,12 +2,12 @@ import { FPS, type Clip } from '../project/model'
 
 export interface Preview {
   speed:number, start:number, end:number
-  previous:boolean, next:boolean, gap:number, opacity:number
+  previous:boolean, next:boolean, ghostMode:'interval'|'keys', gap:number, opacity:number
   ground:boolean, groundY:number, feet:boolean, leftFoot:string, rightFoot:string
 }
 
 export const defaults:Preview = {
-  speed:1,start:0,end:0,previous:false,next:false,gap:1,opacity:30,
+  speed:1,start:0,end:0,previous:false,next:false,ghostMode:'interval',gap:1,opacity:30,
   ground:false,groundY:0,feet:false,leftFoot:'part_legA',rightFoot:'part_legB',
 }
 
