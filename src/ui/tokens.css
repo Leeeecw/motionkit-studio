@@ -1,0 +1,27 @@
+:root {
+  --bg-app: #101216;
+  --bg-panel: #17191f;
+  --bg-toolbar: #1c1e26;
+  --bg-canvas: #22252e;
+  --bg-input: #111419;
+  --bg-hover: #2b2e3a;
+  --border: #303440;
+  --text: #f2f3f7;
+  --text-muted: #abb0be;
+  --accent: #8f82ff;
+  --accent-hover: #a69bff;
+  --selection: #363154;
+  --success: #58e4be;
+  --keyframe: #fbc56a;
+  --playhead: #ff7369;
+  --control-size: 32px;
+  --control-radius: 5px;
+
+  /* Compatibility for panels that still use the previous variable names. */
+  --paper: var(--bg-panel);
+  --raised: var(--bg-toolbar);
+  --edge: var(--border);
+  --muted: var(--text-muted);
+  --mint: var(--success);
+  --picked: var(--selection);
+}
