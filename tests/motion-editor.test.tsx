@@ -6,12 +6,21 @@ import type { Container } from 'pixi.js'
 import App from '../src/App'
 
 let scene:Container
-vi.mock('pixi.js', async importOriginal => ({
-  ...await importOriginal<typeof import('pixi.js')>(),
-  autoDetectRenderer: async () => ({
-    canvas: document.createElement('canvas'), resize() {}, render(value:Container) { scene = value }, destroy() {},
-  }),
-}))
+vi.mock('pixi.js', async importOriginal => {
+  const pixi = await importOriginal<typeof import('pixi.js')>()
+  return {
+    ...pixi,
+    Texture: new Proxy(pixi.Texture, {
+      get(target, prop, receiver) {
+        if (prop === 'from') return () => pixi.Texture.from(document.createElement('canvas'))
+        return Reflect.get(target, prop, receiver)
+      },
+    }),
+    autoDetectRenderer: async () => ({
+      canvas: document.createElement('canvas'), resize() {}, render(value:Container) { scene = value }, destroy() {},
+    }),
+  }
+})
 const host = document.createElement('div')
 let root:ReturnType<typeof createRoot>
 beforeEach(async () => {
@@ -184,4 +193,66 @@ it('preserves ghost gap across key mode and leaves document clean on cancel', as
   expect(input('자세 간격').disabled).toBe(true)
   expect(find('.save-state.dirty')).toBeNull()
   expect(button('실행 취소')?.disabled).toBe(true)
+})
+
+it('renders neighboring key poses in key mode and hides missing directions or empty clips', async () => {
+  const goto = async (target: number) => {
+    while (+frame()! < target) await click('다음 프레임')
+    while (+frame()! > target) await click('이전 프레임')
+  }
+  const poses = () => scene.children[2].children.map(s => ({ x: s.x, y: s.y }))
+  const layerPoses = (index: number) => scene.children[index].children.map(s => ({ x: s.x, y: s.y }))
+
+  await click('동작 추가')
+  await enter('위치 X', '10')
+  await goto(8)
+  await enter('위치 X', '25')
+  const pose8 = poses()
+  await goto(23)
+  await enter('위치 X', '40')
+  const pose23 = poses()
+  await goto(0)
+  const pose0 = poses()
+
+  expect(pose8.length).toBeGreaterThan(0)
+  expect(pose8).not.toEqual(pose0)
+  expect(pose23).not.toEqual(pose8)
+
+  await goto(10)
+  await click('반복과 표시')
+  for (const name of ['이전 자세', '다음 자세']) await act(async () => input(name).click())
+  await choose('자세 기준', 'keys')
+  await enter('자세 불투명도', '35')
+  await click('미리보기 적용')
+
+  const ghosts = () => scene.children.filter(g => g.visible && g.alpha === 0.35)
+  expect(ghosts()).toHaveLength(2)
+  expect(layerPoses(0)).toEqual(pose8)
+  expect(layerPoses(1)).toEqual(pose23)
+
+  await goto(8)
+  await click('반복과 표시')
+  await act(async () => input('다음 자세').click())
+  await click('미리보기 적용')
+  expect(ghosts()).toHaveLength(1)
+  expect(scene.children[0].visible).toBe(true)
+  expect(scene.children[1].visible).toBe(false)
+  expect(layerPoses(0)).toEqual(pose0)
+
+  await goto(9)
+  expect(layerPoses(0)).toEqual(pose8)
+  await act(async () => find('[data-track="head.x"] button[data-frame="8"]')!.click())
+  await click('선택 키 오른쪽으로 한 프레임')
+  await goto(9)
+  expect(layerPoses(0)).toEqual(pose0)
+  await click('실행 취소')
+  await goto(9)
+  expect(layerPoses(0)).toEqual(pose8)
+
+  await click('동작 추가')
+  expect(ghosts()).toHaveLength(0)
+
+  await click('효과 이벤트')
+  await click('이벤트 적용')
+  expect(ghosts()).toHaveLength(0)
 })

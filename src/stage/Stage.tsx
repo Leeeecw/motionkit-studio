@@ -4,7 +4,7 @@ import { autoDetectRenderer, Container, Matrix, Sprite, Texture, type Renderer }
 // Use Pixi's CSP-safe implementations instead of runtime shader JS generation.
 import 'pixi.js/unsafe-eval'
 import { sample, type Pose } from '../animation/pose'
-import { neighborFrame, type Preview } from '../animation/playback'
+import { boneKeyFrames, keyNeighbors, neighborFrame, type Preview } from '../animation/playback'
 import { eventLabels, eventsAt, slotFor } from '../animation/events'
 import { ArtOverlay, type Artwork } from '../art/ArtPanel'
 import type { Snapshot } from '../project/model'
@@ -136,6 +136,7 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const bounds = useMemo(() => clipBounds(camera.project, clipId), [camera.project, clipId])
+  const keyFrames = useMemo(() => clip ? boneKeyFrames(clip.tracks) : [], [clip?.tracks])
   const { textures, error } = useTextures(snapshot)
   const scene = useMemo(() => new Container(), [])
   const layers = useMemo(() => [-1,1,0].map(direction => ({
@@ -211,17 +212,28 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
     if (!renderer) return
     scene.position.set(x, y)
     scene.scale.set(scale)
+    const within = !!guides && !!clip && frame >= guides.start && frame <= guides.end
+    const rangeStart = within ? guides.start : 0
+    const rangeEnd = within ? guides.end : (clip?.endFrame ?? 0)
+    const [prevKey, nextKey] = guides?.ghostMode === 'keys' && clip
+      ? keyNeighbors(keyFrames, frame, rangeStart, rangeEnd)
+      : [null, null]
     for (const {direction,group,sprites} of layers) {
-      let shown = pose
+      let layerFrame = frame
       if (direction) {
         group.visible = false
         if (!guides || !clip || !(direction < 0 ? guides.previous : guides.next)) continue
-        const within = frame >= guides.start && frame <= guides.end
-        const time = neighborFrame(frame,direction*guides.gap,within ? guides.start : 0,within ? guides.end : clip.endFrame)
-        shown = sample(project,clip.id,time)
-        group.alpha = guides.opacity/100
+        if (guides.ghostMode === 'keys') {
+          const target = direction < 0 ? prevKey : nextKey
+          if (target === null) continue
+          layerFrame = target
+        } else {
+          layerFrame = neighborFrame(frame, direction * guides.gap, rangeStart, rangeEnd)
+        }
+        group.alpha = guides.opacity / 100
         group.visible = true
       }
+      const shown = direction ? sample(project, clip!.id, layerFrame) : pose
       for (const slot of project.slots) {
         const sprite = sprites.get(slot.id)
         if (!sprite || slot.kind !== 'art') continue
@@ -231,7 +243,7 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
       }
     }
     renderer.render(scene)
-  }, [renderer, scene, textures, project, pose, scale, x, y, frame, clip, guides, layers])
+  }, [renderer, scene, textures, project, pose, scale, x, y, frame, clip, guides, layers, keyFrames])
 
   return <section className="stage" aria-label="미리보기">
     <div className="bar">
