@@ -241,3 +241,130 @@ it('navigates and loops order-only clips and respects slot locks', () => editor(
   expect(button('몸통 앞으로')?.disabled).toBe(false)
   await click('순서 편집 취소')
 }))
+
+it('stops playback and freezes frame when opening order editor', () => editor(async () => {
+  let rafId = 0
+  let pendingRaf: { id: number, cb: FrameRequestCallback } | null = null
+  vi.spyOn(performance, 'now').mockReturnValue(1000)
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    const id = ++rafId
+    pendingRaf = { id, cb }
+    return id
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    if (pendingRaf?.id === id) pendingRaf = null
+  })
+
+  await click('재생 (')
+  expect(button('일시 정지')).toBeTruthy()
+  await act(async () => pendingRaf?.cb(1400))
+  expect(frame()).toBe('12')
+
+  await click('그리기 순서')
+  expect(button('재생 (')).toBeTruthy()
+  expect(button('일시 정지')).toBeNull()
+  expect(pendingRaf).toBeNull()
+  await act(async () => pendingRaf?.cb(1800))
+  expect(frame()).toBe('12')
+  expect(document.querySelector('dialog[open] h2')?.textContent).toContain('12프레임')
+
+  await click('오른팔 앞으로')
+  await click('순서 편집 취소')
+  expect(document.querySelector('dialog[open]')).toBeNull()
+  expect(mark('그리기 순서', 12)).toBeNull()
+  expect(document.querySelector('.save-state.dirty')).toBeNull()
+  expect(button('재생 (')).toBeTruthy()
+
+  await click('재생 (')
+  expect(button('일시 정지')).toBeTruthy()
+  await click('그리기 순서')
+  expect(button('재생 (')).toBeTruthy()
+  expect(pendingRaf).toBeNull()
+  await act(async () => pendingRaf?.cb(1800))
+  expect(frame()).toBe('12')
+  await click('오른팔 앞으로')
+  await click('순서 기록')
+  expect(mark('그리기 순서', 12)).toBeTruthy()
+  expect(button('재생 (')).toBeTruthy()
+}))
+
+it('preserves draft order across moveOrder, shows conflicts inside dialog, and skips no-op undo', () => editor(async () => {
+  const goto = async (target: number) => {
+    while (+frame()! < target) await click('다음 프레임')
+    while (+frame()! > target) await click('이전 프레임')
+  }
+  const orderNames = () => Array.from(document.querySelectorAll('dialog[open] .order-row span')).map(el => el.textContent)
+  const armAhead = () => {
+    const names = orderNames()
+    return names.indexOf('오른팔') < names.indexOf('몸통')
+  }
+
+  // Prior step in undo history so we can verify no-op move adds no undo entry.
+  await enter('위치 X', '10')
+
+  await goto(12)
+  await click('그리기 순서')
+  await click('순서 기록')
+  expect(mark('그리기 순서', 12)).toBeTruthy()
+
+  // Same frame with unchanged order is a no-op (no extra undo step).
+  await click('그리기 순서')
+  await click('순서 키 이동')
+  expect(document.querySelector('dialog[open]')).toBeNull()
+  await click('실행 취소')
+  expect(mark('그리기 순서', 12)).toBeNull()
+  await goto(0)
+  expect(field('위치 X').value).toBe('10')
+  await goto(12)
+
+  // Setup keys at 12 (base) and 24 (base).
+  await click('그리기 순서')
+  await click('순서 기록')
+  await goto(24)
+  await click('그리기 순서')
+  await click('순서 기록')
+
+  // Conflict move preserves edited draft order and renders error inside dialog.
+  await act(async () => mark('그리기 순서', 12)!.click())
+  await click('그리기 순서')
+  expect(armAhead()).toBe(false)
+  await click('오른팔 앞으로')
+  expect(armAhead()).toBe(true)
+  await enter('이동 프레임', '24')
+  await click('순서 키 이동')
+
+  const dialogAlert = document.querySelector('dialog[open] [role="alert"]')
+  expect(dialogAlert?.textContent).toContain('그리기 순서 · 24프레임')
+  expect(document.querySelector('.art-error')).toBeNull()
+  expect(armAhead()).toBe(true)
+
+  // Changing target to 18 clears error, moves key, and preserves edited order.
+  await enter('이동 프레임', '18')
+  expect(document.querySelector('dialog[open] [role="alert"]')).toBeNull()
+  await click('순서 키 이동')
+  expect(document.querySelector('dialog[open]')).toBeNull()
+  expect(frame()).toBe('18')
+  expect(mark('그리기 순서', 12)).toBeNull()
+  expect(mark('그리기 순서', 18)).toBeTruthy()
+
+  await click('그리기 순서')
+  expect(armAhead()).toBe(true)
+  await click('순서 편집 취소')
+
+  // Single undo restores both frame 12 and original order; redo restores frame 18 and updated order.
+  await click('실행 취소')
+  expect(mark('그리기 순서', 18)).toBeNull()
+  expect(mark('그리기 순서', 12)).toBeTruthy()
+  await act(async () => mark('그리기 순서', 12)!.click())
+  await click('그리기 순서')
+  expect(armAhead()).toBe(false)
+  await click('순서 편집 취소')
+
+  await click('다시 실행')
+  expect(mark('그리기 순서', 12)).toBeNull()
+  expect(mark('그리기 순서', 18)).toBeTruthy()
+  await act(async () => mark('그리기 순서', 18)!.click())
+  await click('그리기 순서')
+  expect(armAhead()).toBe(true)
+  await click('순서 편집 취소')
+}))

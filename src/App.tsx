@@ -250,6 +250,7 @@ export default function App() {
       setArtError(conflictMessage(result))
       return
     }
+    if (result.project === project) return clip
     return applyClips(result.project)
   }
 

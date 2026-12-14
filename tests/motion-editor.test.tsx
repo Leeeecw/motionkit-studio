@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Container } from 'pixi.js'
+import type { Container, Sprite } from 'pixi.js'
 import App from '../src/App'
 
 let scene:Container
@@ -340,4 +340,46 @@ it('previews keyed draw order independently across main and ghost layers without
   expect(button('오른팔 앞으로')?.disabled).toBe(true)
   expect(button('오른팔 뒤로')?.disabled).toBe(true)
   await click('순서 편집 취소')
+})
+
+it('pauses playback on opening order editor and separates animation order from setup order', async () => {
+  let rafId = 0
+  let pendingRaf: { id: number, cb: FrameRequestCallback } | null = null
+  vi.spyOn(performance, 'now').mockReturnValue(1000)
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    const id = ++rafId
+    pendingRaf = { id, cb }
+    return id
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    if (pendingRaf?.id === id) pendingRaf = null
+  })
+
+  const orderOf = () => {
+    const children = scene.children[2].children as Sprite[]
+    const arm = children.find(s => Math.abs(s.anchor.x - 44 / 92) < 1e-4)!
+    const body = children.find(s => Math.abs(s.anchor.x - 94 / 191) < 1e-4)!
+    return children.indexOf(arm) > children.indexOf(body) ? 'front' : 'behind'
+  }
+
+  await click('재생 (')
+  await act(async () => pendingRaf?.cb(1400))
+  expect(frame()).toBe('12')
+
+  await click('그리기 순서')
+  expect(button('재생 (')).toBeTruthy()
+  expect(pendingRaf).toBeNull()
+  await act(async () => pendingRaf?.cb(1800))
+  expect(frame()).toBe('12')
+
+  await click('오른팔 앞으로')
+  await click('순서 기록')
+  expect(orderOf()).toBe('front')
+
+  await click('뼈대 설정')
+  expect(orderOf()).toBe('behind')
+  await click('애니메이션')
+  expect(frame()).toBe('12')
+  expect(orderOf()).toBe('front')
+  expect(button('재생 (')).toBeTruthy()
 })

@@ -235,7 +235,7 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
         group.alpha = guides.opacity / 100
         group.visible = true
       }
-      const ordered = (setup || !clip ? baseOrder : orderAt(baseOrder, clip.drawOrder ?? [], layerFrame))
+      const ordered = (!clip ? baseOrder : orderAt(baseOrder, clip.drawOrder ?? [], layerFrame))
         .filter(id => sprites.has(id))
       ordered.forEach((id, i) => {
         const sprite = sprites.get(id)!
@@ -251,7 +251,7 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
       }
     }
     renderer.render(scene)
-  }, [renderer, scene, textures, project, pose, scale, x, y, frame, clip, guides, layers, keyFrames, setup, baseOrder])
+  }, [renderer, scene, textures, project, pose, scale, x, y, frame, clip, guides, layers, keyFrames, baseOrder])
 
   return <section className="stage" aria-label="미리보기">
     <div className="bar">

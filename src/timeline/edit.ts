@@ -18,7 +18,7 @@ export type ClipEdit =
   | { type: 'paste', keys: CopiedKey[], frame: number }
   | { type: 'delete', selection: KeyRef[] }
   | { type: 'setOrder', frame: number, ids: string[] }
-  | { type: 'moveOrder', from: number, frame: number }
+  | { type: 'moveOrder', from: number, frame: number, ids?: string[] }
   | { type: 'removeOrder', frame: number }
 
 export const channels: Channel[] = ['x','y','r','sx','sy']
@@ -64,7 +64,16 @@ export function editClip(project: Project, clipId: string, action: ClipEdit): Ed
           conflicts.push({ track: '그리기 순서', frame: action.frame })
           return reject(collision)
         }
+        const nextIds = action.ids ? [...action.ids] : existing.ids
+        if (!validOrderKeys(baseIds, [{ frame: action.frame, ids: nextIds }], clip.endFrame)) {
+          return reject('그리기 순서가 올바르지 않습니다.')
+        }
+        if (action.frame === action.from && existing.ids.length === nextIds.length
+            && existing.ids.every((id, i) => id === nextIds[i])) {
+          return { project, conflicts }
+        }
         existing.frame = action.frame
+        existing.ids = nextIds
         drawOrder.sort((a, b) => a.frame - b.frame)
       } else {
         const index = drawOrder.findIndex(k => k.frame === action.frame)

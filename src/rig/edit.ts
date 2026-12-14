@@ -1,5 +1,6 @@
 import { sample, type Pose, type Point } from '../animation/pose'
-import type { Bone, Snapshot, Transform } from '../project/model'
+import { orderAt } from '../animation/slotOrder'
+import type { Bone, Clip, Snapshot, Transform } from '../project/model'
 
 export type RigEdit =
   | { type: 'create', name: string, x: number, y: number }
@@ -130,7 +131,6 @@ function distance(a: Point, b: Point) {
 }
 
 function changed(before: Pose, after: Pose, edit: RigEdit) {
-  if (edit.type === 'order') return true
   if (edit.type === 'bind' && !before.slots[edit.id]) return true
   // The pivot itself moves by design. Descendants can change paths even without slots.
   for (const id of Object.keys(before.bones)) {
@@ -144,6 +144,12 @@ function changed(before: Pose, after: Pose, edit: RigEdit) {
       ? slot.corners.some((p,i) => distance(p,next.corners[i]) > 1e-7)
       : distance(slot.anchor,next.anchor) > 1e-7
   })
+}
+
+function orderChanged(beforeBase: string[], afterBase: string[], clip: Clip, frame: number) {
+  const a = orderAt(beforeBase, clip.drawOrder ?? [], frame)
+  const b = orderAt(afterBase, clip.drawOrder ?? [], frame)
+  return a.some((id, i) => id !== b[i])
 }
 
 export function previewRig(s: Snapshot, edit: RigEdit): RigPreview {
@@ -165,13 +171,22 @@ export function previewRig(s: Snapshot, edit: RigEdit): RigPreview {
   }
   const frames = new Map<string, number>()
   if (next !== s && ['transform','pivot','parent','bind','order'].includes(edit.type)) {
+    const beforeBase = s.project.slots.map(slot => slot.id)
+    const afterBase = next.project.slots.map(slot => slot.id)
     for (const clip of s.project.clips) {
-      if (!Object.values(clip.tracks).some(keys => keys.length)) {
-        if (clip.events.length && changed(before, after, edit)) frames.set(clip.id, 0)
+      const hasTracks = Object.values(clip.tracks).some(keys => keys.length)
+      const hasOrder = !!clip.drawOrder?.length
+      if (!hasTracks) {
+        if (!clip.events.length && !hasOrder) continue
+        const hit = edit.type === 'order' ? orderChanged(beforeBase, afterBase, clip, 0) : changed(before, after, edit)
+        if (hit) frames.set(clip.id, 0)
         continue
       }
       for (let frame = 0; frame <= clip.endFrame; frame++) {
-        if (!changed(sample(s.project,clip.id,frame), sample(next.project,clip.id,frame), edit)) continue
+        const hit = edit.type === 'order'
+          ? orderChanged(beforeBase, afterBase, clip, frame)
+          : changed(sample(s.project, clip.id, frame), sample(next.project, clip.id, frame), edit)
+        if (!hit) continue
         frames.set(clip.id, frame)
         break
       }

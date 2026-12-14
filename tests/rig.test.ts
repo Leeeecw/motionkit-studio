@@ -139,3 +139,18 @@ it('drags in parent space through non-uniform scaling and continues multi-turn r
   const turned = dragTransform(bone, pose, 'rotate', start, {x: -45,y: 50})
   expect(turned.r).toBeCloseTo(840)
 })
+
+it('checks drawOrder-only clips and respects frame 0 drawOrder overrides on base order edits', () => {
+  const s = scene()
+  s.project.clips[2].drawOrder = [{ frame: 12, ids: ['1', '0', '2'] }]
+  s.project.clips[3].drawOrder = [{ frame: 0, ids: ['1', '0', '2'] }]
+
+  const boneEdit = previewRig(s, { type: 'transform', id: 'c', values: { x: 35 } })
+  expect(boneEdit.affected).toContain('attack_heavy')
+  expect(boneEdit.frames.get('attack_heavy')).toBe(0)
+
+  const orderEdit = previewRig(s, { type: 'order', id: '1', direction: -1 })
+  expect(orderEdit.affected).toContain('attack_heavy')
+  expect(orderEdit.frames.get('attack_heavy')).toBe(0)
+  expect(orderEdit.affected).not.toContain('cast')
+})

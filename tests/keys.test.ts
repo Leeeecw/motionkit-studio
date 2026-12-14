@@ -233,3 +233,40 @@ it('moves, removes, duplicates, loops, and validates draw order conflicts on tri
   expect(removedAll.version).toBe(2)
   expect(removedAll.clips[0].drawOrder).toEqual([])
 })
+
+it('updates drawOrder ids on moveOrder, rejects collisions cleanly, and treats identical same-frame moves as no-ops', () => {
+  const p = setup()
+  p.clips[0].endFrame = 30
+  const base = p.slots.map(s => s.id)
+  const swapped = [...base].reverse()
+  const rotated = [...base.slice(1), base[0]]
+
+  const k1 = editClip(p, 'a', { type: 'setOrder', frame: 12, ids: swapped }).project
+  const project = editClip(k1, 'a', { type: 'setOrder', frame: 24, ids: base }).project
+  const snapshot = structuredClone(project)
+
+  const movedWithIds = editClip(project, 'a', { type: 'moveOrder', from: 12, frame: 18, ids: rotated })
+  expect(movedWithIds.error).toBeUndefined()
+  expect(movedWithIds.project.clips[0].drawOrder).toEqual([
+    { frame: 18, ids: rotated },
+    { frame: 24, ids: base },
+  ])
+
+  const collision = editClip(project, 'a', { type: 'moveOrder', from: 12, frame: 24, ids: rotated })
+  expect(collision.error).toBeTruthy()
+  expect(collision.conflicts).toContainEqual({ track: '그리기 순서', frame: 24 })
+  expect(collision.project).toBe(project)
+  expect(project).toEqual(snapshot)
+
+  const noop = editClip(project, 'a', { type: 'moveOrder', from: 12, frame: 12, ids: [...swapped] })
+  expect(noop.error).toBeUndefined()
+  expect(noop.project).toBe(project)
+
+  const sameFrameEdit = editClip(project, 'a', { type: 'moveOrder', from: 12, frame: 12, ids: base })
+  expect(sameFrameEdit.error).toBeUndefined()
+  expect(sameFrameEdit.project).not.toBe(project)
+  expect(sameFrameEdit.project.clips[0].drawOrder).toEqual([
+    { frame: 12, ids: base },
+    { frame: 24, ids: base },
+  ])
+})

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type HTMLAttributes } from 'react
 import { ArrowDown, ArrowUp, Layers3, Lock, Trash2 } from 'lucide-react'
 import { orderAt } from '../animation/slotOrder'
 import type { Clip, Project } from '../project/model'
-import type { ClipEdit } from './edit'
+import { conflictMessage } from './ClipPanel'
+import { editClip, type ClipEdit } from './edit'
 
 interface Props {
   project: Project, clip: Clip, frame: number, disabled: boolean
@@ -17,6 +18,7 @@ function OrderEditor({ project, clip, frame, seek, edit, close }: Props & { clos
   const byId = useMemo(() => new Map(project.slots.map(s => [s.id, s])), [project.slots])
   const [draft, setDraft] = useState(() => orderAt(baseIds, clip.drawOrder ?? [], frame).reverse())
   const [target, setTarget] = useState(String(frame))
+  const [error, setError] = useState('')
   const existing = clip.drawOrder?.some(k => k.frame === frame)
 
   function move(index: number, delta: -1 | 1) {
@@ -24,6 +26,7 @@ function OrderEditor({ project, clip, frame, seek, edit, close }: Props & { clos
     if (swap < 0 || swap >= draft.length) return
     const next = [...draft]
     ;[next[index], next[swap]] = [next[swap], next[index]]
+    setError('')
     setDraft(next)
   }
 
@@ -54,10 +57,17 @@ function OrderEditor({ project, clip, frame, seek, edit, close }: Props & { clos
       </div>
       {existing && <div className="order-existing">
         <label>이동 프레임<input type="number" aria-label="이동 프레임" min={0} max={clip.endFrame}
-          value={target} onChange={e => setTarget(e.target.value)} /></label>
+          value={target} onChange={e => { setError(''); setTarget(e.target.value) }} /></label>
         <button type="button" title="순서 키 이동" onClick={() => {
           const to = target === '' ? NaN : Number(target)
-          if (edit({ type: 'moveOrder', from: frame, frame: to })) {
+          const ids = [...draft].reverse()
+          const check = editClip(project, clip.id, { type: 'moveOrder', from: frame, frame: to, ids })
+          if (check.error) {
+            setError(conflictMessage(check))
+            return
+          }
+          setError('')
+          if (check.project === project || edit({ type: 'moveOrder', from: frame, frame: to, ids })) {
             seek(to)
             close()
           }
@@ -66,8 +76,9 @@ function OrderEditor({ project, clip, frame, seek, edit, close }: Props & { clos
           if (edit({ type: 'removeOrder', frame })) close()
         }}><Trash2 />삭제</button>
       </div>}
+      {error && <div role="alert">{error}</div>}
       <div className="clip-actions">
-        <button type="button" title="기본 순서" onClick={() => setDraft([...baseIds].reverse())}>기본 순서</button>
+        <button type="button" title="기본 순서" onClick={() => { setError(''); setDraft([...baseIds].reverse()) }}>기본 순서</button>
         <span className="grow" />
         <button type="button" title="순서 편집 취소" onClick={close}>취소</button>
         <button type="submit" title="순서 기록">기록</button>
@@ -78,11 +89,11 @@ function OrderEditor({ project, clip, frame, seek, edit, close }: Props & { clos
 
 export function OrderLane(props: Props) {
   const { clip, frame, seek, disabled, left, handlers } = props
-  const [open, setOpen] = useState(false)
+  const [openFrame, setOpenFrame] = useState<number>()
   const keys = clip.drawOrder ?? []
   return <>
     <div className="track order-track" data-track="그리기 순서">
-      <button title="그리기 순서 추가와 편집" disabled={disabled} onClick={() => setOpen(true)}>
+      <button title="그리기 순서 추가와 편집" disabled={disabled} onClick={() => { seek(frame); setOpenFrame(frame) }}>
         <Layers3 />그리기 순서<small>＋ 편집</small>
       </button>
       <div className="lane" {...handlers}>
@@ -95,6 +106,6 @@ export function OrderLane(props: Props) {
         <b className="cursor" style={{ left: left(frame) }} />
       </div>
     </div>
-    {open && <OrderEditor {...props} close={() => setOpen(false)} />}
+    {openFrame !== undefined && <OrderEditor {...props} frame={openFrame} close={() => setOpenFrame(undefined)} />}
   </>
 }
