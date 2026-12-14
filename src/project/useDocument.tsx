@@ -3,7 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { documentDir, join } from '@tauri-apps/api/path'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { message, open as pick, save as destination } from '@tauri-apps/plugin-dialog'
-import { FilePlus2, FolderOpen, History, Save, SaveAll, Sparkles, X } from 'lucide-react'
+import { FilePlus2, FolderOpen, History, SaveAll, Sparkles, X } from 'lucide-react'
 import lumi from '../../fixtures/lumi.motion.json'
 import { createProject, type Snapshot } from './model'
 import { importLegacy } from './legacy'
@@ -290,18 +290,15 @@ export function FileControls({ file }: {file: ReturnType<typeof useDocument>}) {
     else dialog.current?.close()
   }, [file.copies])
   return <>
-    <span role="status" className={'save-state' + (file.dirty ? ' dirty' : '')}>
-      {file.draft === 'pose' ? '임시 자세' : file.draft === 'rig' ? '변경 비교'
-        : file.busy ? '처리 중…' : file.dirty ? '● 미저장' : file.path ? '저장됨' : ''}
-    </span>
-    <span className="grow" />
-    <nav className="files" aria-label="프로젝트">
-      <button disabled={file.busy || file.installing} title="새 프로젝트 (Ctrl+N)" onClick={() => file.switchTo('new')}><FilePlus2 />새로 만들기</button>
-      <button disabled={file.busy || file.installing} title="프로젝트 열기 (Ctrl+O)" onClick={() => file.switchTo('open')}><FolderOpen />열기</button>
-      <button disabled={file.switching || file.installing} title="저장 (Ctrl+S)" className="example" onClick={() => file.store()}><Save />저장</button>
-      <button disabled={file.switching || file.installing} title="다른 이름으로 저장 (Ctrl+Shift+S)" onClick={() => file.store(true)}><SaveAll /></button>
-      <button disabled={file.busy || file.installing} title="루미 예제 열기" onClick={() => file.switchTo('example')}><Sparkles />루미 예제</button>
-    </nav>
+    <details className="command-menu">
+      <summary>파일</summary>
+      <nav aria-label="프로젝트">
+        <button disabled={file.busy || file.installing} title="새 프로젝트 (Ctrl+N)" onClick={() => file.switchTo('new')}><FilePlus2 />새로 만들기</button>
+        <button disabled={file.busy || file.installing} title="프로젝트 열기 (Ctrl+O)" onClick={() => file.switchTo('open')}><FolderOpen />열기</button>
+        <button disabled={file.switching || file.installing} title="다른 이름으로 저장 (Ctrl+Shift+S)" onClick={() => file.store(true)}><SaveAll />다른 이름으로 저장</button>
+        <button disabled={file.busy || file.installing} title="루미 예제 열기" onClick={() => file.switchTo('example')}><Sparkles />루미 예제</button>
+      </nav>
+    </details>
     {file.error && <div className="file-error" role="alert">
       {file.error}<button onClick={file.clearError} title="닫기"><X /></button>
     </div>}

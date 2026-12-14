@@ -1,8 +1,7 @@
-.editor.rig-editing { grid-template-rows: 50px minmax(0,1fr) 49px }
-.editor.rig-comparing { grid-template-rows: 50px minmax(0,1fr) 133px }
 .rig-modes { display: flex; align-items: center; border-radius: 7px; background: #111720; padding: 2px; gap: 2px }
 .rig-modes button { flex: 1; gap: 5px; font-size: 12px; white-space: nowrap; padding-inline: 8px }
-.stage .rig-modes button { flex: auto }
+.editor.rig-editing { --timeline-height: 53px }
+.editor.rig-comparing { --timeline-height: 141px }
 .rig-list .bar, .rig-settings .bar { padding-inline: 10px; gap: 4px; height: 39px }
 .rig-list .search { margin: 8px 9px 0; padding: 5px 7px }
 .rig-create { display: flex; gap: 4px; padding: 6px 9px 0 }

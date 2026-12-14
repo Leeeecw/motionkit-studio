@@ -1,24 +1,19 @@
 .update-panel { display: contents }
-
-.editor:has(.update-banner) {
-  grid-template-rows: auto minmax(0, 1fr) clamp(180px, 28vh, 300px);
-}
-.editor:has(.update-banner) header {
-  flex-wrap: wrap;
-  min-height: 56px;
-  padding-top: 6px;
-  padding-bottom: 6px;
+@media (min-width: 1380px) and (min-height: 811px) {
+  .editor header:has(.update-banner) { flex-wrap: wrap; padding-top: 8px; row-gap: 6px }
+  .editor .menus:has(.update-banner) { display: contents }
 }
 
 .update-banner {
   flex: 1 0 100%;
+  max-height: 18vh;
+  overflow: auto;
   order: 99;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
-  padding: 7px 2px 2px;
-  margin-top: 4px;
+  padding: 8px 16px;
   border-top: 1px solid var(--edge);
   font-size: 12px;
 }
@@ -142,16 +137,7 @@
   border-top: 1px solid var(--edge);
 }
 
-@media (max-height: 810px) {
-  .editor:has(.update-banner) {
-    grid-template-rows: auto minmax(0, 1fr) clamp(161px, 26vh, 208px);
-  }
-  .editor:has(.update-banner) header {
-    min-height: 47px;
-  }
-}
-
-@media (max-width: 1030px) {
+@media (max-width: 1379px), (max-height: 810px) {
   .update-banner { display: none; }
   .update-help-badge { display: inline-flex; }
   .update-help-card { display: flex; }

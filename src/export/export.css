@@ -17,7 +17,3 @@
 .export-dialog .export-check, .export-dialog output { font-size: 12px; color: var(--mint) }
 .export-dialog output { display: block; margin-top: 8px; overflow-wrap: anywhere; user-select: text }
 .export-dialog [role=alert], .export-dialog article button.error { color: #ffae9e }
-@media (max-width: 1030px) {
-  .editor header .project-name { width: 112px }
-  .editor header .shortcuts summary { font-size: 0; gap: 0; padding-inline: 5px }
-}

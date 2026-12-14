@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { Download, Keyboard, RefreshCw, Sparkles, X } from 'lucide-react'
+import { Download, RefreshCw, Sparkles, X } from 'lucide-react'
 import pkg from '../../package.json'
 import type { useDocument } from '../project/useDocument'
 import { checkStable, disposeCandidate, download, isCurrent, type Candidate } from './client'
@@ -406,7 +406,7 @@ export function UpdatePanel({ file, children }: {
       if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false
     }} onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.open = false }}>
       <summary title={badgeText ? `조작 방법 · ${badgeText}` : '조작 방법'}>
-        <Keyboard />조작 방법{badgeText && <span className="update-help-badge">{badgeText}</span>}
+        도움말{badgeText && <span className="update-help-badge">{badgeText}</span>}
       </summary>
       <div>
         {children}

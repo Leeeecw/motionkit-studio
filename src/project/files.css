@@ -1,10 +1,7 @@
 .project-name { font-weight: 500; color: #dfe7ef; min-width: 75px; width: clamp(110px, 17vw, 270px); padding: 5px 7px; border-radius: 5px }
 .project-name:hover, .project-name:focus { background: #242c36 }
-.save-state { font-size: 11px; white-space: nowrap; color: var(--muted) }
+.save-state { font-size: 12px; white-space: nowrap; color: var(--muted) }
 .save-state.dirty { color: #ffd39a }
-.files { display: flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap }
-.files button { padding: 6px 9px; gap: 6px }
-.files button:last-child { margin-left: 4px }
 .file-error {
   position: absolute; z-index: 10; right: 14px; top: 57px; padding: 9px 13px;
   max-width: 50vw; border: 1px solid #8e554a; border-radius: 8px; background: #382a2a;
@@ -21,7 +18,3 @@
 .recovery button { width: 100%; margin-top: 4px; padding: 8px 12px }
 .recovery button:not(:last-child) { background: var(--raised); color: var(--mint) }
 .recovery button:hover { background: var(--picked) }
-@media (max-width: 1100px) {
-  .editor header { gap: 5px; padding-inline: 11px }
-  .files button { padding-inline: 6px }
-}

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Bone, Clapperboard, Grid2X2, Maximize, Minus, Monitor, Plus } from 'lucide-react'
+import { Maximize, Minus, Monitor, Plus } from 'lucide-react'
 import { autoDetectRenderer, Container, Matrix, Sprite, Texture, type Renderer } from 'pixi.js'
 // Use Pixi's CSP-safe implementations instead of runtime shader JS generation.
 import 'pixi.js/unsafe-eval'
@@ -12,6 +12,12 @@ import type { Snapshot } from '../project/model'
 import { Handles, type Manipulator } from '../rig/TransformControls'
 import { clipBounds } from './preview'
 
+export interface StageView {
+  grid: boolean
+  rig: boolean
+  onZoom: (percent: number) => void
+}
+
 export interface StageProps {
   guides?: Preview
   snapshot: Snapshot
@@ -19,8 +25,7 @@ export interface StageProps {
   clipId?: string | null
   selected?: string
   art?: Artwork
-  setup?: boolean
-  switchMode?: () => void
+  view: StageView
   select?: (id: string) => void
   controls?: Manipulator
   camera?: Snapshot
@@ -123,7 +128,7 @@ function useTextures({ assets, masks, project: { slots } }: Snapshot) {
 }
 
 export function Stage({ snapshot, pose: original, clipId = null, selected, frame = 0, art, guides,
-  setup, switchMode, select, controls, camera = snapshot }: StageProps) {
+  view: { grid, rig, onZoom }, select, controls, camera = snapshot }: StageProps) {
   const { project } = snapshot
   const clip = project.clips.find(c => c.id === clipId)
   const [draft, preview] = useState<Snapshot>()
@@ -132,8 +137,6 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
   const [renderer, setRenderer] = useState<Renderer>()
   const [failure, setFailure] = useState('')
   const [size, setSize] = useState({ width: 1, height: 1 })
-  const [grid, setGrid] = useState(true)
-  const [rig, setRig] = useState(!!setup)
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const bounds = useMemo(() => clipBounds(camera.project, clipId), [camera.project, clipId])
@@ -146,6 +149,7 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
   })),[])
   const { width, height } = size
   const scale = Math.min(width / bounds.width, height / bounds.height) * 0.88 * zoom
+  useLayoutEffect(() => onZoom(Math.round(scale * 100)), [onZoom, scale])
   const x = width / 2 - (bounds.x + bounds.width / 2) * scale + pan.x
   const y = height / 2 - (bounds.y + bounds.height / 2) * scale + pan.y
   function fit() {
@@ -255,16 +259,8 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
 
   return <section className="stage" aria-label="미리보기">
     <div className="bar">
-      {switchMode || setup || art ? <div className="rig-modes">
-        <button aria-pressed={!!setup} disabled={!switchMode} title="뼈대 설정"
-          onClick={setup ? undefined : switchMode}><Bone />뼈대 설정</button>
-        <button aria-pressed={!setup} disabled={!switchMode} title="애니메이션"
-          onClick={setup ? switchMode : undefined}><Clapperboard />애니메이션</button>
-      </div> : <h2><Monitor />미리보기</h2>}
+      <h2><Monitor />미리보기</h2>
       <span className="grow" />
-      <button title="격자 표시" aria-pressed={grid} onClick={() => setGrid(!grid)}><Grid2X2 /></button>
-      <button title="뼈대 표시 · 선택한 뼈 이동과 회전" aria-pressed={rig} onClick={() => setRig(!rig)}><Bone /></button>
-      <span className="divider" />
       <button title="축소" onClick={() => magnify(0.8)}><Minus /></button>
       <span className="zoom number">{Math.round(scale * 100)}%</span>
       <button title="확대" onClick={() => magnify(1.25)}><Plus /></button>

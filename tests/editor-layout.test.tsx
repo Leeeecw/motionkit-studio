@@ -4,6 +4,14 @@ import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ToolButton } from '../src/ui/ToolButton'
+import App from '../src/App'
+
+vi.mock('pixi.js', async importOriginal => ({
+  ...await importOriginal<typeof import('pixi.js')>(),
+  autoDetectRenderer: async () => ({
+    canvas: document.createElement('canvas'), resize() {}, render() {}, destroy() {},
+  }),
+}))
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -25,6 +33,55 @@ async function renderButton(element: ReactNode) {
   await act(async () => root.render(element))
   return host.querySelector('button')!
 }
+
+const button = (title: string) => host.querySelector<HTMLButtonElement>(`button[title^="${title}"]`)!
+
+it('keeps one mode switch and save action across animation, setup and comparison', async () => {
+  await act(async () => root.render(<App />))
+  expect(host.querySelectorAll('button[title="뼈대 설정"]')).toHaveLength(1)
+  expect(host.querySelector('header')?.contains(button('뼈대 설정'))).toBe(true)
+  await act(async () => button('뼈대 설정').click())
+  expect(button('애니메이션').getAttribute('aria-pressed')).toBe('false')
+  expect(button('저장 (').disabled).toBe(false)
+  const input = host.querySelector<HTMLInputElement>('[aria-label="위치 X"]')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '25')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  expect(host.querySelector('footer')?.textContent).toContain('변경 비교')
+  expect(button('애니메이션').disabled).toBe(true)
+  expect(button('저장 (').disabled).toBe(true)
+  expect(button('내보내기 ·').disabled).toBe(true)
+  await act(async () => button('변경 취소').click())
+  await act(async () => button('애니메이션').click())
+  expect(button('애니메이션').getAttribute('aria-pressed')).toBe('true')
+})
+
+it('counts transform and order keys separately from events and updates on undo', async () => {
+  await act(async () => root.render(<App />))
+  const status = () => host.querySelector('footer')?.textContent
+  expect(status()).toContain('파츠 10개')
+  expect(status()).toContain('뼈대 12개')
+  expect(status()).toContain('30 FPS')
+  expect(status()).toContain('키프레임 69개')
+  expect(status()).toContain('이벤트 1개')
+  await act(async () => button('그리기 순서 추가').click())
+  await act(async () => button('순서 기록').click())
+  expect(status()).toContain('키프레임 70개')
+  expect(status()).toContain('미저장')
+  await act(async () => button('실행 취소').click())
+  expect(status()).toContain('키프레임 69개')
+})
+
+it('reserves Space on a focused button for native activation', async () => {
+  await act(async () => root.render(<App />))
+  const save = button('저장 (')
+  save.focus()
+  const event = new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true })
+  await act(async () => { save.dispatchEvent(event) })
+  expect(event.defaultPrevented).toBe(false)
+})
 
 it('names an icon-only tool button', async () => {
   const button = await renderButton(<ToolButton label="격자"><svg aria-hidden="true" /></ToolButton>)

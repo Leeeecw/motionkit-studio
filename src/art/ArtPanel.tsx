@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent } from 'react'
-import { Brush, Eraser, ImagePlus, ImageUp, Lasso, Move, Redo2, Undo2, X } from 'lucide-react'
+import { Brush, Eraser, ImagePlus, ImageUp, Lasso, Move, X } from 'lucide-react'
 import type { Point, Pose } from '../animation/pose'
 import type { ArtSlot, Snapshot } from '../project/model'
 import { addImage, replaceImage } from './import'
@@ -22,13 +22,7 @@ export interface Artwork {
   disabled?: boolean
 }
 
-interface PanelProps {
-  art: Artwork
-  undo?: () => void
-  redo?: () => void
-}
-
-export function ArtPanel({ art, undo, redo }: PanelProps) {
+export function ArtPanel({ art }: { art: Artwork }) {
   const { snapshot, slot, tool, radius, choose, apply, report } = art
   const file = useRef<HTMLInputElement>(null)
   const replace = useRef(false)
@@ -80,8 +74,6 @@ export function ArtPanel({ art, undo, redo }: PanelProps) {
       <button className="art-add" disabled={busy || locked} title="그림 가져오기 · 붙여넣기 (Ctrl+V)" onClick={() => browse(false)}>
         <ImagePlus />{busy ? '읽는 중…' : '그림 추가'}
       </button>
-      <button title="실행 취소 (Ctrl+Z)" disabled={!undo} onClick={undo}><Undo2 /></button>
-      <button title="다시 실행 (Ctrl+Y)" disabled={!redo} onClick={redo}><Redo2 /></button>
     </div>
     <div>
       <button title="올가미로 파츠 분리" disabled={!editable || locked} aria-pressed={tool === 'lasso'} onClick={() => choose('lasso')}><Lasso /></button>

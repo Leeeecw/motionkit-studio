@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { Bone, DiamondPlus, Download, Layers3, Search, X } from 'lucide-react'
+import { Bone, DiamondPlus, Layers3, Search, X } from 'lucide-react'
 import { ExportPanel, MissingPreset } from './export/ExportPanel'
 import { ArtPanel, type Artwork } from './art/ArtPanel'
 import { History } from './project/history'
 import { sample, type Pose } from './animation/pose'
-import { FileControls, isTextInput, useDocument } from './project/useDocument'
-import { UpdatePanel } from './update/UpdatePanel'
+import { isTextInput, useDocument } from './project/useDocument'
+import { EditorHeader } from './ui/EditorHeader'
+import { StatusBar } from './ui/StatusBar'
 import { type Project, type Snapshot, type Transform } from './project/model'
 import { Stage } from './stage/Stage'
 import { defaults, frameAt, type Preview } from './animation/playback'
@@ -86,6 +87,7 @@ export default function App() {
   const file = useDocument(next => {
     setExporting(false)
     setHistory(new History(next))
+    setBonesVisible(undefined)
     setSetup(false)
     setPending(undefined)
     setSlotId(undefined)
@@ -106,7 +108,11 @@ export default function App() {
   const { project } = snapshot
   const [selected, setSelected] = useState('head')
   const [slotId, setSlotId] = useState<string>()
+  const [grid, setGrid] = useState(true)
+  const [bonesVisible, setBonesVisible] = useState<boolean>()
+  const [zoom, setZoom] = useState(0)
   const [setup, setSetup] = useState(false)
+  const view = { grid, rig: bonesVisible ?? setup, onZoom: setZoom }
   const [clipId, setClipId] = useState(project.clips[0].id)
   const clip = project.clips.find(c => c.id === clipId)!
   const [frame, setFrame] = useState(0)
@@ -147,6 +153,7 @@ export default function App() {
     setPlay(null)
     setTool(null)
     setArtError('')
+    setBonesVisible(undefined)
     setSetup(!setup)
   }
 
@@ -165,6 +172,7 @@ export default function App() {
       if (edit.type === 'bind') setSlotId(edit.id)
       if (result.affected.length) {
         setTool(null)
+        setBonesVisible(undefined)
         setSetup(true)
         setPending(result)
       } else {
@@ -285,6 +293,7 @@ export default function App() {
   }, [play, preview.start, preview.end, preview.speed])
 
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
+      if (e.defaultPrevented || (e.code === 'Space' && e.target instanceof Element && e.target.closest('button'))) return
       if (file.installing || document.querySelector('dialog[open]') || e.altKey || e.metaKey || e.isComposing ||
           (e.target instanceof Element && e.target.closest('input,textarea,select,summary,[contenteditable]'))) return
       if (manual) {
@@ -361,24 +370,20 @@ export default function App() {
   }, [])
 
   return <main className={'editor' + (setup ? pending ? ' rig-comparing' : ' rig-editing' : '')}>
-    <header>
-      <h1><img src="/mark.svg" alt="" />MotionKit <span>Studio</span></h1>
-      <span className="divider" />
-      <input disabled={!!pending || !!manual || file.installing} className="project-name truncate" aria-label="프로젝트 이름" placeholder="프로젝트 이름"
-        title={file.path ?? '프로젝트 이름 변경'} value={project.name}
-        onChange={e => commit({ ...snapshot, project: { ...project, name: e.target.value } })}
-        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
-      <FileControls file={file} />
-      <button className="export-open" title="내보내기 · PNG와 Spine ZIP" disabled={file.busy || !!pending || file.installing}
-        onClick={() => { setPlay(null); setMissing(undefined); setExporting(true) }}><Download />내보내기</button>
-      <UpdatePanel file={file}>{shortcuts}</UpdatePanel>
-    </header>
+    <EditorHeader {...{ file, setup, switchMode, undo, redo, view }}
+      toggleGrid={() => setGrid(!grid)} toggleBones={() => setBonesVisible(!view.rig)}
+      rename={name => commit({ ...snapshot, project: { ...project, name } })}
+      openExport={() => { setPlay(null); setMissing(undefined); setExporting(true) }}>
+      {shortcuts}
+    </EditorHeader>
+    <StatusBar {...{ file, clip, zoom }} />
     {exporting && <ExportPanel snapshot={snapshot} clipId={setup ? null : stageClip}
       frame={setup || !stageClip ? 0 : frame} close={() => setExporting(false)}
       updateScale={scale => commit({...snapshot,project:{...project,exportSettings:{scale}}})}
       navigate={issue => {
         setExporting(false)
         seek(0)
+        setBonesVisible(undefined)
         setSetup(!!issue.slotId)
         if (issue.missing) setMissing({id:issue.missing,base:snapshot})
         if (issue.clipId) choose(issue.clipId)
@@ -388,6 +393,7 @@ export default function App() {
     {missing?.base === snapshot && !pending && !manual && <MissingPreset id={missing.id} project={project}
       dismiss={() => setMissing(undefined)} apply={(next,slot) => {
         setMissing(undefined)
+        setBonesVisible(undefined)
         setSetup(!!slot)
         if (!slot) return applyClips(next)
         commit({...snapshot,project:next})
@@ -396,15 +402,15 @@ export default function App() {
     {artError && <div role="alert" className="art-error"><span>{artError}</span>
       <button title="닫기" onClick={() => setArtError('')}><X /></button>
     </div>}
-    {setup ? <RigPanel {...{snapshot,selected,slotId,select,switchMode,pending,undo,redo}}
+    {setup ? <RigPanel {...{snapshot,selected,slotId,select,view,pending}}
       edit={editRig} cancel={() => setPending(undefined)} apply={() => pending && applyRig(pending.next)}
       report={setArtError} /> : <>
     <Parts key={project.id} snapshot={snapshot} selected={slot?.id ?? ''} select={id =>
       select(parts.find(s => s.id === id)!.boneId, id)}>
-      {manual ? <p className="pose-tip">임시 자세를 키로 기록하거나 취소하세요.</p> : <ArtPanel {...{ art, undo, redo }} />}
+      {manual ? <p className="pose-tip">임시 자세를 키로 기록하거나 취소하세요.</p> : <ArtPanel art={art} />}
     </Parts>
     <Stage {...{ snapshot, pose, selected, frame, art }} clipId={stageClip} guides={tool ? undefined : preview}
-      select={manual ? undefined : select} switchMode={manual ? undefined : switchMode}
+      select={manual ? undefined : select} view={view}
       controls={canPose ? {bone,pose:base,preview:values => transform(values,true),change:transform,report:setArtError} : undefined} />
     <ClipPanel {...{project,clip,choose,edit}} disabled={!!manual || file.installing} apply={applyClips}>
       {bone && <section className="inspector pose-fields">

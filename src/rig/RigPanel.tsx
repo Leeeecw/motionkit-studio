@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, Bone, Check, Crosshair, Eye, EyeOff, Image, Layers3, Lock,
-  Move, Plus, Redo2, Search, Sparkles, Unlock, Undo2 } from 'lucide-react'
+  Move, Plus, Search, Sparkles, Unlock } from 'lucide-react'
 import { sample } from '../animation/pose'
 import type { Snapshot, Transform } from '../project/model'
-import { Stage } from '../stage/Stage'
+import { Stage, type StageView } from '../stage/Stage'
 import { draftRig, type RigEdit, type RigPreview } from './edit'
 import { TransformFields } from './TransformControls'
 import './rig.css'
@@ -13,20 +13,18 @@ interface Props {
   selected: string
   slotId?: string
   select: (id: string, slotId?: string) => void
-  switchMode: () => void
+  view: StageView
   edit: (edit: RigEdit) => void
   pending?: RigPreview
   cancel: () => void
   apply: () => void
-  undo?: () => void
-  redo?: () => void
   report: (message: string) => void
 }
 
 interface Comparison { pending?: RigPreview, clipId: string | null, frame: number, after: boolean }
 
-export function RigPanel({ snapshot, selected, slotId, select, switchMode, edit, pending,
-  cancel, apply, undo, redo, report }: Props) {
+export function RigPanel({ snapshot, selected, slotId, select, view: stageView, edit, pending,
+  cancel, apply, report }: Props) {
   const [query, setQuery] = useState('')
   const [name, setName] = useState('')
   const [pivot, setPivot] = useState(false)
@@ -74,9 +72,6 @@ export function RigPanel({ snapshot, selected, slotId, select, switchMode, edit,
   return <>
     <aside className="parts rig-list" inert={blocked}>
       <div className="bar"><h2><Bone />뼈</h2><span className="count">{bones.length}</span>
-        <span className="grow" />
-        <button title="실행 취소 (Ctrl+Z)" disabled={!undo} onClick={undo}><Undo2 /></button>
-        <button title="다시 실행 (Ctrl+Y)" disabled={!redo} onClick={redo}><Redo2 /></button>
       </div>
       <label className="search"><Search /><input type="search" value={query} placeholder="뼈 · 슬롯 검색"
         onChange={e => setQuery(e.target.value)} /></label>
@@ -113,9 +108,8 @@ export function RigPanel({ snapshot, selected, slotId, select, switchMode, edit,
       </div>
     </aside>
 
-    <Stage snapshot={current} camera={snapshot} pose={pose} selected={selected} setup controls={controls}
-      clipId={view.clipId} frame={view.frame} select={blocked ? undefined : select}
-      switchMode={blocked ? undefined : switchMode} />
+    <Stage snapshot={current} camera={snapshot} pose={pose} selected={selected} view={stageView} controls={controls}
+      clipId={view.clipId} frame={view.frame} select={blocked ? undefined : select} />
 
     <aside className="right rig-settings" inert={blocked}>
       {bone && <>
@@ -190,8 +184,6 @@ export function RigPanel({ snapshot, selected, slotId, select, switchMode, edit,
       </> : <div className="transport">
         <h2><Bone />기본 자세</h2>
         <span>{pivot ? '중심점을 옮겨도 그림 위치는 유지됩니다.' : '가운데 점을 끌어 이동하고 바깥 점을 끌어 회전하세요.'} · 수치는 부모 기준</span>
-        <span className="grow" />
-        <button className="example" onClick={switchMode}>애니메이션으로 돌아가기</button>
       </div>}
     </section>
   </>

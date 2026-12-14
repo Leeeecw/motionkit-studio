@@ -27,10 +27,9 @@ vi.mock('../src/project/useDocument', async importOriginal => {
 })
 
 vi.mock('../src/stage/Stage', () => ({
-  Stage: ({ art, pose, controls, switchMode }: StageProps) => (
+  Stage: ({ art, pose, controls }: StageProps) => (
     <div className="stage">
       <div className="viewport" data-testid="stage-viewport">
-        {switchMode && <button title="뼈대 설정" onClick={switchMode}>뼈대 설정</button>}
         {controls && (
           <button
             data-testid="stage-pose-drag"
