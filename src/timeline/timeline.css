@@ -34,9 +34,8 @@
   top: 50%; pointer-events: all; z-index: 1; width: 13px; min-width: 0; min-height: 0; height: 20px;
   padding: 0; transform: translate(-50%,-50%); cursor: ew-resize; background: none;
 }
-.lane .key-dot::before { content:''; width: 8px; height: 8px; background: #98abc4; border-radius: 1px; transform: rotate(45deg) }
-.track > button[aria-pressed=true] + .lane .key-dot::before { background: var(--mint) }
-.track .lane button.key-dot[aria-pressed=true]::before { background: #ffbf73; box-shadow: 0 0 0 2px #634e36 }
+.lane .key-dot::before { content:''; width: 8px; height: 8px; background: var(--keyframe); border-radius: 1px; transform: rotate(45deg) }
+.track .lane button.key-dot[aria-pressed=true]::before { box-shadow: 0 0 0 2px #634e36 }
 .lane .key-dot:hover::before { outline: 2px solid white }
 .timeline .track.ruler { z-index: 2 }
 .ruler small { font-size: 10px }
