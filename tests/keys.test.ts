@@ -262,6 +262,11 @@ it('updates drawOrder ids on moveOrder, rejects collisions cleanly, and treats i
   expect(noop.error).toBeUndefined()
   expect(noop.project).toBe(project)
 
+  const invalidTarget = editClip(project, 'a', { type: 'moveOrder', from: 12, frame: NaN, ids: rotated })
+  expect(invalidTarget.error).toBeTruthy()
+  expect(invalidTarget.conflicts).toContainEqual({ track: '그리기 순서', frame: NaN })
+  expect(invalidTarget.project).toBe(project)
+
   const sameFrameEdit = editClip(project, 'a', { type: 'moveOrder', from: 12, frame: 12, ids: base })
   expect(sameFrameEdit.error).toBeUndefined()
   expect(sameFrameEdit.project).not.toBe(project)

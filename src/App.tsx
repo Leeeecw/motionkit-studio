@@ -243,11 +243,12 @@ export default function App() {
     return current
   }
 
-  function edit(action:ClipEdit) {
+  function edit(action: ClipEdit, onError?: (message: string) => void) {
     if (manual) return
-    const result = editClip(project,clipId,action)
+    const result = editClip(project, clipId, action)
     if (result.error) {
-      setArtError(conflictMessage(result))
+      const message = conflictMessage(result)
+      onError ? onError(message) : setArtError(message)
       return
     }
     if (result.project === project) return clip

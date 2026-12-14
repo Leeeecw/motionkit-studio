@@ -23,7 +23,7 @@ interface Props {
   playing: boolean
   toggle: () => void
   disabled: boolean
-  edit: (action: ClipEdit) => Clip | undefined
+  edit: (action: ClipEdit, onError?: (message: string) => void) => Clip | undefined
 }
 
 const labels = {x:'위치 X',y:'위치 Y',r:'회전',sx:'크기 X',sy:'크기 Y'}

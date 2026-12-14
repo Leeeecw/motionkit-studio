@@ -3,6 +3,12 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import App from '../src/App'
+import { editClip } from '../src/timeline/edit'
+
+vi.mock('../src/timeline/edit', async importOriginal => {
+  const actual = await importOriginal<typeof import('../src/timeline/edit')>()
+  return { ...actual, editClip: vi.fn(actual.editClip) }
+})
 
 vi.mock('pixi.js', async importOriginal => ({
   ...await importOriginal<typeof import('pixi.js')>(),
@@ -367,4 +373,62 @@ it('preserves draft order across moveOrder, shows conflicts inside dialog, and s
   await click('그리기 순서')
   expect(armAhead()).toBe(true)
   await click('순서 편집 취소')
+}))
+
+it('evaluates editClip once per moveOrder action across no-op, conflict, and success', () => editor(async () => {
+  const goto = async (target: number) => {
+    while (+frame()! < target) await click('다음 프레임')
+    while (+frame()! > target) await click('이전 프레임')
+  }
+  const orderNames = () => Array.from(document.querySelectorAll('dialog[open] .order-row span')).map(el => el.textContent)
+  const armAhead = () => {
+    const names = orderNames()
+    return names.indexOf('오른팔') < names.indexOf('몸통')
+  }
+
+  // Create prior undo entry and order keys at frames 12 and 24.
+  await enter('위치 X', '10')
+  await goto(12)
+  await click('그리기 순서')
+  await click('순서 기록')
+  await goto(24)
+  await click('그리기 순서')
+  await click('순서 기록')
+
+  // 3. Same-frame no-op moveOrder calls editClip once and creates 0 undo history entries.
+  await act(async () => mark('그리기 순서', 12)!.click())
+  await click('그리기 순서')
+  vi.mocked(editClip).mockClear()
+  await click('순서 키 이동')
+  expect(editClip).toHaveBeenCalledTimes(1)
+  expect(document.querySelector('dialog[open]')).toBeNull()
+  // Undo removes the key at 24 (the last real edit), leaving frame 12 intact -> confirms 0 undo entries added.
+  await click('실행 취소')
+  expect(mark('그리기 순서', 24)).toBeNull()
+  expect(mark('그리기 순서', 12)).toBeTruthy()
+  await click('다시 실행')
+  expect(mark('그리기 순서', 24)).toBeTruthy()
+
+  // 2. Conflicting moveOrder to frame 24 calls editClip once, shows dialog alert, preserves draft, leaves .art-error absent.
+  await act(async () => mark('그리기 순서', 12)!.click())
+  await click('그리기 순서')
+  await click('오른팔 앞으로')
+  expect(armAhead()).toBe(true)
+  await enter('이동 프레임', '24')
+  vi.mocked(editClip).mockClear()
+  await click('순서 키 이동')
+  expect(editClip).toHaveBeenCalledTimes(1)
+  expect(document.querySelector('dialog[open] [role="alert"]')?.textContent).toContain('그리기 순서 · 24프레임')
+  expect(document.querySelector('.art-error')).toBeNull()
+  expect(armAhead()).toBe(true)
+
+  // 1. Successful moveOrder to frame 18 calls editClip once.
+  await enter('이동 프레임', '18')
+  vi.mocked(editClip).mockClear()
+  await click('순서 키 이동')
+  expect(editClip).toHaveBeenCalledTimes(1)
+  expect(document.querySelector('dialog[open]')).toBeNull()
+  expect(frame()).toBe('18')
+  expect(mark('그리기 순서', 12)).toBeNull()
+  expect(mark('그리기 순서', 18)).toBeTruthy()
 }))
