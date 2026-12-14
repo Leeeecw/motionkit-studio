@@ -60,6 +60,11 @@ export interface ClipEvent {
   time: number // seconds, including fractional frames
 }
 
+export interface OrderKey {
+  frame: number
+  ids: string[]
+}
+
 export interface Clip {
   id: string
   name: string
@@ -68,10 +73,11 @@ export interface Clip {
   endFrame: number
   tracks: Record<string, Keyframe[]> // boneId.channel
   events: ClipEvent[]
+  drawOrder?: OrderKey[]
 }
 
 export interface Project {
-  version: 1
+  version: 1 | 2
   id: string
   name: string
   fps: typeof FPS

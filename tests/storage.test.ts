@@ -156,3 +156,48 @@ it('never switches documents after cancellation, failed save, or further edits d
     doc = saved(doc, 2, 'test.mks')
   })).resolves.toBe(true)
 })
+
+it('validates drawOrder rules across project versions and roundtrips version 2', async () => {
+  const s = sample()
+  const base = s.project.slots.map(slot => slot.id)
+  const swapped = [...base].reverse()
+
+  for (const v1DrawOrder of [[], null, [{ frame: 12, ids: swapped }]]) {
+    const v1Bad = sample()
+    ;(v1Bad.project.clips[0] as unknown as Record<string, unknown>).drawOrder = v1DrawOrder
+    expect(() => validate(v1Bad)).toThrow()
+  }
+
+  const v2 = sample()
+  v2.project.version = 2
+  v2.project.clips[0].drawOrder = [{ frame: 12, ids: swapped }, { frame: 24, ids: base }]
+  expect(() => validate(v2)).not.toThrow()
+
+  const storage = createStorage(async request => request.revision)
+  await storage.save(v2, 1, 'v2.mks')
+  vi.mocked(invoke).mockResolvedValueOnce({
+    project: structuredClone(v2.project), assets: {}, masks: {},
+  })
+  const reopened = await open('v2.mks')
+  expect(reopened.project).toEqual(v2.project)
+
+  for (const bad of [
+    null,
+    [{ frame: 12, ids: [base[0], base[0]] }],
+    [{ frame: 12, ids: [base[0]] }],
+    [{ frame: 12, ids: [base[0], 'unknown'] }],
+    [{ frame: 12, ids: swapped }, { frame: 12, ids: base }],
+    [{ frame: -1, ids: swapped }],
+    [{ frame: 12.5, ids: swapped }],
+    [{ frame: 61, ids: swapped }],
+  ]) {
+    const invalid = sample()
+    invalid.project.version = 2
+    ;(invalid.project.clips[0] as unknown as Record<string, unknown>).drawOrder = bad
+    expect(() => validate(invalid)).toThrow()
+  }
+
+  const v3 = sample()
+  ;(v3.project as unknown as Record<string, unknown>).version = 3
+  expect(() => validate(v3)).toThrow()
+})

@@ -192,3 +192,62 @@ fn failed_backup_keeps_three_valid_drafts_and_exposes_their_times() {
     assert_eq!(valid.len(), 3);
     assert!(valid.iter().all(|a| a.modified > 0));
 }
+
+fn v2_sample(revision: u64) -> Archive {
+    let mut a = sample(revision);
+    a.project["version"] = json!(2);
+    a.project["slots"] = json!([
+        {"id":"arm","kind":"effect","name":"arm","boneId":"eye_anchor","locked":false,"hidden":false,"excluded":false},
+        {"id":"body","kind":"effect","name":"body","boneId":"slash_anchor","locked":false,"hidden":false,"excluded":false}
+    ]);
+    a.project["clips"][0]["drawOrder"] = json!([
+        {"frame": 12, "ids": ["body", "arm"]},
+        {"frame": 24, "ids": ["arm", "body"]}
+    ]);
+    a
+}
+
+#[test]
+fn validates_v2_draw_order_roundtrip_and_rejects_bad_versions_or_permutations() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("순서.mks");
+    let v2 = v2_sample(1);
+    save_checked(&path, &v2.encode().unwrap()).unwrap();
+    let reopened = Archive::read(&path).unwrap();
+    assert_eq!(reopened.project["version"], 2);
+    assert_eq!(reopened.project["clips"][0]["drawOrder"], v2.project["clips"][0]["drawOrder"]);
+
+    let mut v1_with_order = sample(2);
+    v1_with_order.project["clips"][0]["drawOrder"] = json!([]);
+    assert!(v1_with_order.encode().is_err());
+
+    let mut v3 = v2_sample(3);
+    v3.project["version"] = json!(3);
+    assert!(v3.encode().is_err());
+
+    for bad_order in [
+        json!(null),
+        json!([{"frame": 12, "ids": ["arm", "arm"]}]),
+        json!([{"frame": 12, "ids": ["arm"]}]),
+        json!([{"frame": 12, "ids": ["arm", "unknown"]}]),
+        json!([{"frame": 12, "ids": ["body", "arm"]}, {"frame": 12, "ids": ["arm", "body"]}]),
+        json!([{"frame": -1, "ids": ["body", "arm"]}]),
+        json!([{"frame": 1.5, "ids": ["body", "arm"]}]),
+        json!([{"frame": 61, "ids": ["body", "arm"]}]),
+    ] {
+        let mut bad = v2_sample(4);
+        bad.project["clips"][0]["drawOrder"] = bad_order;
+        assert!(bad.encode().is_err());
+    }
+}
+
+#[test]
+fn damaged_newest_v2_backup_falls_back_to_prior_valid() {
+    let dir = tempdir().unwrap();
+    recovery::backup(dir.path(), &v2_sample(1)).unwrap();
+    let newest = recovery::backup(dir.path(), &v2_sample(2)).unwrap();
+    fs::write(newest, "손상").unwrap();
+    let valid_revisions: Vec<_> = recovery::candidates(dir.path(), "lumi").unwrap()
+        .into_iter().map(|a| a.revision).collect();
+    assert_eq!(valid_revisions, vec![1]);
+}

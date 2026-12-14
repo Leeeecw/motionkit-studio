@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { Output } from '../export/request'
 import { importLegacy } from './legacy'
 import { validCurve } from '../animation/curve'
+import { validOrderKeys } from '../animation/slotOrder'
 import { FPS, type Project, type Snapshot } from './model'
 
 export function documentFor(snapshot: Snapshot, path: string | null = null, recovered = false) {
@@ -42,12 +43,13 @@ function ids(items: {id:string, name:string}[]) {
 // Check the model at both boundaries. Rust separately verifies ZIP entries,
 // image decodability and completeness before replacing any file.
 export function validate({project: p, assets, masks}: Snapshot) {
-  check(p.version === 1 && p.fps === FPS && typeof p.id === 'string' && p.id && typeof p.name === 'string')
+  check((p.version === 1 || p.version === 2) && p.fps === FPS && typeof p.id === 'string' && p.id && typeof p.name === 'string')
   check(Array.isArray(p.bones) && Array.isArray(p.slots) && Array.isArray(p.clips) && p.clips.length > 0)
   check(Number.isFinite(p.exportSettings.scale) && p.exportSettings.scale > 0)
   const bones = ids(p.bones)
   ids(p.slots)
   ids(p.clips)
+  const slotIds = p.slots.map(s => s.id)
   const parents = new Map(p.bones.map(b => [b.id, b.parentId]))
   for (const b of p.bones) {
     check([b.x, b.y, b.r, b.sx, b.sy].every(Number.isFinite) && b.sx > 0 && b.sy > 0)
@@ -90,6 +92,11 @@ export function validate({project: p, assets, masks}: Snapshot) {
     for (const e of c.events) {
       check(Number.isFinite(e.time) && e.time >= 0 && e.time <= c.endFrame / FPS)
       check(['clear_vfx','attack_slash_start','heavy_slash_start','cast_eyes_start'].includes(e.name))
+    }
+    if (p.version === 1) {
+      check(!('drawOrder' in c && c.drawOrder !== undefined))
+    } else if (c.drawOrder !== undefined) {
+      check(validOrderKeys(slotIds, c.drawOrder, c.endFrame))
     }
   }
 }
