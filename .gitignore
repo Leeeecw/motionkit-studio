@@ -6,3 +6,4 @@ coverage/
 *.tsbuildinfo
 .superpowers/
 .npm-cache/
+docs/local/
