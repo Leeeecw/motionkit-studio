@@ -5,7 +5,7 @@ import { createProject, type Curve } from '../src/project/model'
 import { createStorage, validate } from '../src/project/storage'
 import { ease } from '../src/animation/curve'
 import { sample } from '../src/animation/pose'
-import { frameAt, neighborFrame } from '../src/animation/playback'
+import { boneKeyFrames, frameAt, keyNeighbors, neighborFrame } from '../src/animation/playback'
 import { eventsAt, effectSpans } from '../src/animation/events'
 import { editClip } from '../src/timeline/edit'
 
@@ -71,6 +71,29 @@ it('loops at the exclusive end at all speeds, resuming within the chosen range',
   expect(frameAt(4.1,0,123,1)).toBe(0)
   expect(neighborFrame(10,-1,10,30)).toBe(30)
   expect(neighborFrame(30,1,10,30)).toBe(10)
+})
+
+it('현재 시점과 범위 밖을 건너뛴다', () => {
+  const clip = createProject().clips[0]
+  clip.tracks['head.x'] = [
+    { frame: 23, value: 10, curve: 'linear' },
+    { frame: 8, value: 5, curve: 'linear' },
+  ]
+  clip.tracks['head.y'] = [
+    { frame: 0, value: 0, curve: 'linear' },
+    { frame: 8, value: 2, curve: 'linear' },
+  ]
+  expect(boneKeyFrames(clip.tracks)).toEqual([0, 8, 23])
+
+  const keys = [0, 8, 8, 23]
+  expect(keyNeighbors(keys, 10, 0, 23)).toEqual([8, 23])
+  expect(keyNeighbors(keys, 8, 5, 23)).toEqual([null, 23])
+  expect(keyNeighbors(keys, 23, 8, 23)).toEqual([8, null])
+  expect(keyNeighbors(keys, 10, 9, 22)).toEqual([null, null])
+  expect(keyNeighbors([], 0, 0, 23)).toEqual([null, null])
+  expect(keyNeighbors([0, 8, 23], 0, 0, 23)).toEqual([null, 8])
+  expect(keyNeighbors([5, 10], 2, 0, 23)).toEqual([null, 5])
+  expect(keyNeighbors([5, 10], 15, 0, 23)).toEqual([10, null])
 })
 
 it('clears before starting', () => {
