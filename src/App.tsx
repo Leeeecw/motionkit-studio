@@ -194,8 +194,10 @@ export default function App() {
     select(bound?.boneId ?? (next.project.bones.some(b => b.id === selected) ? selected : next.project.bones.at(-1)?.id ?? ''), bound?.id)
     file.commit(next)
   }
-  const undo = !file.installing && history.canUndo ? () => restore(history.undo()) : undefined
-  const redo = !file.installing && history.canRedo ? () => restore(history.redo()) : undefined
+  const rigDragging = setup && pointerDrag
+  const canRestore = !file.installing && !rigDragging
+  const undo = canRestore && history.canUndo ? () => restore(history.undo()) : undefined
+  const redo = canRestore && history.canRedo ? () => restore(history.redo()) : undefined
   const art: Artwork = {
     snapshot, slot, tool, radius, setRadius, report: setArtError,
     setBusy: setArtBusy, setDragging: setArtDrag, disabled: file.installing,
@@ -370,7 +372,7 @@ export default function App() {
   }, [])
 
   return <main className={'editor' + (setup ? pending ? ' rig-comparing' : ' rig-editing' : '')}>
-    <EditorHeader {...{ file, setup, switchMode, undo, redo, view }}
+    <EditorHeader {...{ file, setup, switchMode, undo, redo, view, rigDragging }}
       toggleGrid={() => setGrid(!grid)} toggleBones={() => setBonesVisible(!view.rig)}
       rename={name => commit({ ...snapshot, project: { ...project, name } })}
       openExport={() => { setPlay(null); setMissing(undefined); setExporting(true) }}>

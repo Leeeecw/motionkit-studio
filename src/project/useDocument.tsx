@@ -3,7 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { documentDir, join } from '@tauri-apps/api/path'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { message, open as pick, save as destination } from '@tauri-apps/plugin-dialog'
-import { FilePlus2, FolderOpen, History, SaveAll, Sparkles, X } from 'lucide-react'
+import { FilePlus2, FolderOpen, History, Save, SaveAll, Sparkles, X } from 'lucide-react'
 import lumi from '../../fixtures/lumi.motion.json'
 import { createProject, type Snapshot } from './model'
 import { importLegacy } from './legacy'
@@ -295,6 +295,7 @@ export function FileControls({ file }: {file: ReturnType<typeof useDocument>}) {
       <nav aria-label="프로젝트">
         <button disabled={file.busy || file.installing} title="새 프로젝트 (Ctrl+N)" onClick={() => file.switchTo('new')}><FilePlus2 />새로 만들기</button>
         <button disabled={file.busy || file.installing} title="프로젝트 열기 (Ctrl+O)" onClick={() => file.switchTo('open')}><FolderOpen />열기</button>
+        <button disabled={file.switching || file.installing} aria-label="저장" title="현재 프로젝트 저장 (Ctrl+S)" onClick={() => file.store()}><Save />저장</button>
         <button disabled={file.switching || file.installing} title="다른 이름으로 저장 (Ctrl+Shift+S)" onClick={() => file.store(true)}><SaveAll />다른 이름으로 저장</button>
         <button disabled={file.busy || file.installing} title="루미 예제 열기" onClick={() => file.switchTo('example')}><Sparkles />루미 예제</button>
       </nav>

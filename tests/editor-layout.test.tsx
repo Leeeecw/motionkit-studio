@@ -36,6 +36,62 @@ async function renderButton(element: ReactNode) {
 
 const button = (title: string) => host.querySelector<HTMLButtonElement>(`button[title^="${title}"]`)!
 
+it('offers ordinary Save in File and directly in the header', async () => {
+  await act(async () => root.render(<App />))
+  const save = host.querySelector<HTMLButtonElement>('nav[aria-label="프로젝트"] button[aria-label="저장"]')
+  expect(save?.disabled).toBe(false)
+  expect(button('저장 (').closest('details')).toBeNull()
+})
+
+it('consumes Escape inside Help before it can cancel a comparison', async () => {
+  await act(async () => root.render(<App />))
+  await act(async () => button('뼈대 설정').click())
+  const input = host.querySelector<HTMLInputElement>('[aria-label="위치 X"]')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '25')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  expect(button('변경 취소')).toBeTruthy()
+  const help = host.querySelector<HTMLDetailsElement>('details.shortcuts')!
+  await act(async () => {
+    help.open = true
+    help.querySelector('button')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))
+  })
+  expect(help.open).toBe(false)
+  expect(button('변경 취소')).toBeTruthy()
+  expect(document.activeElement === help.querySelector('summary')).toBe(true)
+})
+
+it('locks mode and history through a rig handle drag until cancel or release', async () => {
+  await act(async () => root.render(<App />))
+  const click = (title: string) => act(async () => button(title).click())
+  await click('뼈대 설정')
+  await click('슬롯 잠금')
+  await click('슬롯 잠금 해제')
+  await click('실행 취소')
+  const handle = host.querySelector('.rig-handles circle:last-child')!
+  const pointer = (type: string, clientX: number) => act(async () => {
+    handle.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX, clientY: 10 }))
+  })
+  const controls = ['애니메이션', '실행 취소', '다시 실행']
+  const disabled = () => controls.map(title => button(title).disabled)
+  expect(disabled()).toEqual([false, false, false])
+  await pointer('pointerdown', 10)
+  await pointer('pointermove', 12)
+  expect(disabled()).toEqual([true, true, true])
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true }))
+  })
+  expect(button('슬롯 잠금 해제')).toBeTruthy()
+  await pointer('pointercancel', 12)
+  expect(disabled()).toEqual([false, false, false])
+  await pointer('pointerdown', 10)
+  await pointer('pointermove', 12)
+  await pointer('pointerup', 10)
+  expect(disabled()).toEqual([false, false, false])
+})
+
 it('keeps one mode switch and save action across animation, setup and comparison', async () => {
   await act(async () => root.render(<App />))
   expect(host.querySelectorAll('button[title="뼈대 설정"]')).toHaveLength(1)

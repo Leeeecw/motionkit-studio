@@ -404,7 +404,7 @@ export function UpdatePanel({ file, children }: {
   return <div className="update-panel">
     <details className="shortcuts" onToggle={e => setHelpOpen(e.currentTarget.open)} onBlur={e => {
       if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false
-    }} onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.open = false }}>
+    }}>
       <summary title={badgeText ? `조작 방법 · ${badgeText}` : '조작 방법'}>
         도움말{badgeText && <span className="update-help-badge">{badgeText}</span>}
       </summary>

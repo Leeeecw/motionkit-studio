@@ -8,6 +8,7 @@ import { ToolButton } from './ToolButton'
 interface Props {
   file: ReturnType<typeof useDocument>
   setup: boolean
+  rigDragging: boolean
   switchMode: () => void
   rename: (name: string) => void
   undo?: () => void
@@ -19,9 +20,9 @@ interface Props {
   children: ReactNode
 }
 
-export function EditorHeader({ file, setup, switchMode, rename, undo, redo, openExport,
+export function EditorHeader({ file, setup, rigDragging, switchMode, rename, undo, redo, openExport,
   view, toggleGrid, toggleBones, children }: Props) {
-  const locked = !!file.draft || file.installing
+  const locked = !!file.draft || file.installing || rigDragging
   function historyActions(menu: boolean) {
     return <>
       <ToolButton label="실행 취소" title={menu ? 'Ctrl+Z' : '실행 취소 (Ctrl+Z)'}
@@ -33,7 +34,7 @@ export function EditorHeader({ file, setup, switchMode, rename, undo, redo, open
   function viewActions(menu: boolean) {
     return <>
       <ToolButton label="뼈대 표시" title={menu ? '선택한 뼈 이동과 회전' : '뼈대 표시 · 선택한 뼈 이동과 회전'}
-        aria-pressed={view.rig} onClick={toggleBones}><Bone /><span>뼈대</span></ToolButton>
+        aria-pressed={view.rig} disabled={rigDragging} onClick={toggleBones}><Bone /><span>뼈대</span></ToolButton>
       <ToolButton label="격자 표시" title={menu ? '격자 켜기 또는 끄기' : '격자 표시'}
         aria-pressed={view.grid} onClick={toggleGrid}><Grid2X2 /><span>격자</span></ToolButton>
     </>
