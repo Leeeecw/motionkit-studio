@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, Bone, Check, Crosshair, Eye, EyeOff, Image, Layers3, Lock,
-  Move, Plus, Search, Sparkles, Unlock } from 'lucide-react'
+  Move, Plus, Sparkles, Unlock } from 'lucide-react'
+import { BoneTree, LayerSearch, LayerStatus, orderBones } from '../ui/BoneTree'
 import { sample } from '../animation/pose'
 import type { Snapshot, Transform } from '../project/model'
 import { Stage, type StageView } from '../stage/Stage'
@@ -47,10 +48,7 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
   const slot = slots.find(s => s.id === slotId) ?? slots.find(s => s.boneId === selected)
   const bone = bones.find(b => b.id === selected)
   const byId = new Map(bones.map(b => [b.id,b]))
-  const ordered = bones.filter(b => b.parentId === null)
-  for (let i = 0; i < ordered.length; i++) {
-    ordered.splice(i+1,0,...bones.filter(b => b.parentId === ordered[i].id))
-  }
+  const ordered = orderBones(bones)
   function matches(item: { name: string }) {
     return item.name.toLowerCase().includes(query.trim().toLowerCase())
   }
@@ -66,15 +64,13 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
       ? { base: snapshot, next: draftRig(snapshot, change(values), setup) } : undefined),
   } : undefined
   const blocked = !!pending || !!draft && draft.base === snapshot
-  const filtered = ordered.filter(matches)
   const visibleSlots = slots.filter(matches).reverse()
 
   return <>
     <aside className="parts rig-list" inert={blocked}>
       <div className="bar"><h2><Bone />뼈</h2><span className="count">{bones.length}</span>
       </div>
-      <label className="search"><Search /><input type="search" value={query} placeholder="뼈 · 슬롯 검색"
-        onChange={e => setQuery(e.target.value)} /></label>
+      <LayerSearch label="뼈 · 슬롯 검색" query={query} change={setQuery} />
       <form className="rig-create" onSubmit={e => {
         e.preventDefault()
         const origin = setup.bones[selected]?.world
@@ -86,23 +82,13 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
         <input placeholder="새 뼈 이름" aria-label="새 뼈 이름" value={name} onChange={e => setName(e.target.value)} />
         <button title="뼈 추가"><Plus />추가</button>
       </form>
-      <div className="list grow">
-        {filtered.map(b => {
-          let depth = 0
-          for (let parent = b.parentId; parent; parent = byId.get(parent)!.parentId) depth++
-          return <button key={b.id} title={'뼈 선택 · ' + b.name} aria-pressed={selected === b.id}
-            style={{ paddingLeft: 8 + Math.min(depth,5)*10 }} onClick={() => select(b.id)}>
-            <Bone /><span className="grow truncate">{b.name}</span>{b.locked && <Lock />}{b.hidden && <EyeOff />}
-          </button>
-        })}
-        {!filtered.length && <p>뼈가 없습니다.</p>}
-      </div>
+      <BoneTree {...{ ordered, selected, select, query }} />
       <div className="bar"><h2><Layers3 />슬롯</h2><span className="count">{slots.length}</span><small>앞 → 뒤</small></div>
       <div className="list grow">
         {visibleSlots.map(s => <button key={s.id} aria-pressed={slot?.id === s.id}
           title={'슬롯 선택 · ' + s.name} onClick={() => select(s.boneId,s.id)}>
           {s.kind === 'art' ? <Image /> : <Sparkles />}<span className="grow truncate">{s.name}</span>
-          {s.excluded && <small>제외</small>}{s.locked && <Lock />}{s.hidden && <EyeOff />}
+          <LayerStatus item={s} />
         </button>)}
         {!visibleSlots.length && <p>슬롯이 없습니다.</p>}
       </div>

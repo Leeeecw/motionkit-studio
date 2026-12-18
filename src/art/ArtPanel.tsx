@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent } from 'react'
-import { Brush, Eraser, ImagePlus, ImageUp, Lasso, Move, X } from 'lucide-react'
+import { Brush, Eraser, Ellipsis, Plus, ImageUp, Lasso, Move, X } from 'lucide-react'
 import type { Point, Pose } from '../animation/pose'
 import type { ArtSlot, Snapshot } from '../project/model'
 import { addImage, replaceImage } from './import'
@@ -72,15 +72,33 @@ export function ArtPanel({ art }: { art: Artwork }) {
     }} />
     <div>
       <button className="art-add" disabled={busy || locked} title="그림 가져오기 · 붙여넣기 (Ctrl+V)" onClick={() => browse(false)}>
-        <ImagePlus />{busy ? '읽는 중…' : '그림 추가'}
+        <Plus />{busy ? '읽는 중…' : '파츠 추가'}
       </button>
-    </div>
-    <div>
-      <button title="올가미로 파츠 분리" disabled={!editable || locked} aria-pressed={tool === 'lasso'} onClick={() => choose('lasso')}><Lasso /></button>
-      <button title="브러시로 영역 추가" disabled={!editable || !other || locked} aria-pressed={tool === 'brush'} onClick={() => choose('brush')}><Brush /></button>
-      <button title="지우개로 영역 반환" disabled={!editable || !other || locked} aria-pressed={tool === 'erase'} onClick={() => choose('erase')}><Eraser /></button>
-      <button title="파츠 이동" disabled={!editable || locked} aria-pressed={tool === 'move'} onClick={() => choose('move')}><Move /></button>
-      <button title="파츠 그림 교체" disabled={busy || !editable || locked} onClick={() => browse(true)}><ImageUp /></button>
+      <details className="part-actions" onBlur={e => {
+        if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false
+      }} onKeyDown={e => {
+        if (e.key === 'Escape' && e.currentTarget.open) {
+          e.stopPropagation()
+          e.currentTarget.open = false
+          e.currentTarget.querySelector('summary')?.focus()
+        }
+      }}>
+        <summary aria-label="선택 파츠 작업" title="선택 파츠 작업"><Ellipsis /></summary>
+        <div onClick={e => {
+          if (e.target instanceof Element && e.target.closest('button')) {
+            const menu = e.currentTarget.closest('details')!
+            menu.open = false
+            menu.querySelector('summary')?.focus()
+          }
+        }}>
+          <strong className="truncate">{slot?.name ?? '파츠를 선택하세요'}</strong>
+          <button title="올가미로 파츠 분리" disabled={!editable || locked} aria-pressed={tool === 'lasso'} onClick={() => choose('lasso')}><Lasso />올가미 분리</button>
+          <button title="브러시로 영역 추가" disabled={!editable || !other || locked} aria-pressed={tool === 'brush'} onClick={() => choose('brush')}><Brush />브러시 추가</button>
+          <button title="지우개로 영역 반환" disabled={!editable || !other || locked} aria-pressed={tool === 'erase'} onClick={() => choose('erase')}><Eraser />지우개 반환</button>
+          <button title="파츠 이동" disabled={!editable || locked} aria-pressed={tool === 'move'} onClick={() => choose('move')}><Move />파츠 이동</button>
+          <button title="파츠 그림 교체" disabled={busy || !editable || locked} onClick={() => browse(true)}><ImageUp />그림 교체</button>
+        </div>
+      </details>
     </div>
     {(tool === 'brush' || tool === 'erase') && <label>
       <input type="range" aria-label="브러시 반경" min={1} max={100} value={radius}

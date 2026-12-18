@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { Bone, DiamondPlus, Layers3, Search, X } from 'lucide-react'
+import { Bone, DiamondPlus, X } from 'lucide-react'
 import { ExportPanel, MissingPreset } from './export/ExportPanel'
-import { ArtPanel, type Artwork } from './art/ArtPanel'
+import type { Artwork } from './art/ArtPanel'
+import { PartsPanel } from './ui/PartsPanel'
 import { History } from './project/history'
 import { sample, type Pose } from './animation/pose'
 import { isTextInput, useDocument } from './project/useDocument'
@@ -16,41 +17,6 @@ import { editClip, type ClipEdit } from './timeline/edit'
 import { TransformFields } from './rig/TransformControls'
 import { RigPanel } from './rig/RigPanel'
 import { previewRig, type RigEdit, type RigPreview } from './rig/edit'
-
-function Parts({ snapshot, selected, select, children }: {
-  snapshot: Snapshot, selected: string, select: (id: string) => void
-  children: React.ReactNode
-}) {
-  const [query, setQuery] = useState('')
-  const [urls, setUrls] = useState(new Map<string, string>())
-  const parts = snapshot.project.slots.filter(s => s.kind === 'art').reverse()
-  useEffect(() => {
-    const next = new Map<string, string>()
-    for (const [id, bytes] of [...snapshot.assets, ...snapshot.masks]) {
-      next.set(id, URL.createObjectURL(new Blob([new Uint8Array(bytes)])))
-    }
-    setUrls(next)
-    return () => { for (const url of next.values()) URL.revokeObjectURL(url) }
-  }, [snapshot.assets, snapshot.masks])
-
-  const filtered = parts.filter(s => s.name.toLowerCase().includes(query.trim().toLowerCase()))
-  return <aside className="parts">
-    <div className="bar"><h2><Layers3 />파츠</h2><span className="count">{parts.length}</span></div>
-    {children}
-    <label className="search"><Search /><input placeholder="파츠 검색" type="search" value={query}
-      onChange={e => setQuery(e.target.value)} /></label>
-    <div className="list grow">
-      {filtered.map(slot => <button key={slot.id} aria-pressed={selected === slot.id}
-        onClick={() => select(slot.id)}>
-        <span className="thumbnail"><img alt="" src={urls.get(slot.assetId)} style={slot.maskId ? {
-          mask: 'url(' + urls.get(slot.maskId) + ') center / contain no-repeat',
-        } : undefined} /></span>
-        <span className="truncate">{slot.name}</span>
-      </button>)}
-      {!filtered.length && <p>{parts.length ? '검색 결과가 없습니다.' : '그림이 없습니다.'}</p>}
-    </div>
-  </aside>
-}
 
 const shortcuts = <>
   <p>새 프로젝트 · 열기 <kbd>Ctrl+N · Ctrl+O</kbd></p>
@@ -407,10 +373,7 @@ export default function App() {
     {setup ? <RigPanel {...{snapshot,selected,slotId,select,view,pending}}
       edit={editRig} cancel={() => setPending(undefined)} apply={() => pending && applyRig(pending.next)}
       report={setArtError} /> : <>
-    <Parts key={project.id} snapshot={snapshot} selected={slot?.id ?? ''} select={id =>
-      select(parts.find(s => s.id === id)!.boneId, id)}>
-      {manual ? <p className="pose-tip">임시 자세를 키로 기록하거나 취소하세요.</p> : <ArtPanel art={art} />}
-    </Parts>
+    <PartsPanel key={project.id} {...{ art, selected, select, switchMode }} manual={!!manual} />
     <Stage {...{ snapshot, pose, selected, frame, art }} clipId={stageClip} guides={tool ? undefined : preview}
       select={manual ? undefined : select} view={view}
       controls={canPose ? {bone,pose:base,preview:values => transform(values,true),change:transform,report:setArtError} : undefined} />

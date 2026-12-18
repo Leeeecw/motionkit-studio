@@ -13,6 +13,14 @@
 .rig-list .list { padding: 6px 7px }
 .rig-list .list button { min-height: 29px; padding: 4px 6px; gap: 6px; text-align: left; font-size: 12px }
 .rig-list .list svg { width: 14px }
+.bone-row { display: flex; align-items: center }
+.parts .bone-row button { min-width: 0; padding-left: 4px }
+.parts .bone-row .fold { flex: none; width: 26px; justify-content: center; padding-inline: 0 }
+.parts .bone-row button:only-child { margin-left: 26px }
+.parts .bone-row button[aria-pressed=true] > svg { color: var(--accent) }
+@media (max-width: 1099px) {
+  .parts .bone-row button[aria-pressed] > svg { display: none }
+}
 .rig-list .bar:not(:first-child), .rig-settings .bar:not(:first-child) { border-top: 1px solid var(--edge) }
 .rig-settings { overflow: auto }
 .rig-settings section { display: grid; padding: 9px 12px 13px; gap: 8px }

@@ -35,9 +35,11 @@ it('pastes art, splits on release, paints one undo step per drag, and resets his
   try {
     await act(async () => root.render(<App />))
     await click('새 프로젝트')
+    expect(host.querySelector('.parts .list')?.textContent).toContain('그림이 없습니다')
+    const name = '원본' + ' 긴 이름'.repeat(12)
     const context = createCanvas(20,20).getContext('2d')
     context.fillRect(0,0,20,20)
-    const image = new File([new Uint8Array(context.canvas.toBuffer('image/png'))], '원본.png', { type: 'image/png' })
+    const image = new File([new Uint8Array(context.canvas.toBuffer('image/png'))], name + '.png', { type: 'image/png' })
     await act(async () => {
       const event = new Event('paste')
       Object.defineProperty(event, 'clipboardData', { value: {files: [image]} })
@@ -46,6 +48,7 @@ it('pastes art, splits on release, paints one undo step per drag, and resets his
     })
     expect(rows()).toBe(1)
     expect(host.querySelector('.parts .list')?.textContent).toContain('원본')
+    expect(host.querySelector('.parts .list button')?.getAttribute('title')).toContain(name)
     await click('올가미')
     await pointer('pointerdown',0,0)
     await pointer('pointermove',10,0)

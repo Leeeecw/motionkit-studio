@@ -1,10 +1,42 @@
-.art-tools { padding: 9px 10px 0; display: grid; gap: 4px }
-.art-tools > div, .art-tools label { display: flex; align-items: center; gap: 3px; justify-content: space-between }
-.art-tools button { flex: 1; gap: 6px; font-size: 12px }
-.art-tools .art-add { flex: 3; background: var(--picked); color: var(--mint); white-space: nowrap }
-.art-tools .art-add:hover { background: #285454 }
-.art-tools label { color: var(--muted); font-size: 11px }
-.art-tools input[type=range] { accent-color: var(--mint); min-width: 0; flex: 1 }
+.layer-tabs { display: flex; align-items: center; gap: 20px; padding-inline: 16px 12px; height: 51px; border-bottom: 1px solid var(--border) }
+.layer-tabs button[aria-pressed] { height: 100%; border-radius: 0; font-size: 14px; padding: 5px 6px }
+.layer-tabs button[aria-pressed=true] { font-size: 15px; font-weight: 700; background: transparent; box-shadow: inset 0 -2px var(--accent) }
+.layer-tabs button:last-child { margin-left: auto; width: 32px; height: 32px }
+.parts .search { min-height: 34px; padding-block: 0; padding-right: 2px }
+.layer-panel .search { margin: 15px 15px 12px }
+.parts input[type=search]::-webkit-search-cancel-button { display: none }
+.layer-root { justify-content: start; margin-inline: 9px; padding: 6px 12px 6px 5px; gap: 6px; min-height: 38px; font-weight: 600; color: var(--text) }
+.layer-root .lucide { color: var(--text-muted) }
+.layer-panel .list { padding-block: 2px 8px }
+.layer-panel .list button { padding: 4px 12px 4px 26px; gap: 9px; text-align: left; color: var(--text-muted) }
+.parts .list button[aria-pressed=true] { font-weight: 600; color: var(--text); box-shadow: inset 3px 0 var(--accent) }
+.layer-status { display: flex; align-items: center; gap: 14px; color: var(--text-muted) }
+.layer-status .lucide { width: 14px; height: 14px }
+.layer-status small { color: var(--keyframe); font-size: 11px }
+.art-tools { padding: 7px 10px; display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; border-top: 1px solid var(--border); background: var(--bg-panel) }
+.art-tools > div, .art-tools label { display: flex; align-items: center; gap: 6px; justify-content: space-between }
+.art-tools button, .art-tools summary { min-height: 32px; min-width: 32px; font-size: 12px }
+.part-actions { position: relative }
+.part-actions > div {
+  position: absolute; bottom: 100%; right: 0; z-index: 2; display: grid; grid-template-columns: minmax(0,1fr);
+  width: 170px; padding: 6px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--bg-panel); box-shadow: 0 6px 18px #0006;
+}
+.part-actions strong { padding: 6px 8px; border-bottom: 1px solid var(--border) }
+.part-actions button { justify-content: start; padding-inline: 8px }
+.art-tools label { color: var(--text-muted); font-size: 12px }
+.art-tools input[type=range] { accent-color: var(--accent); min-width: 0; flex: 1 }
+@media (max-width: 1379px) {
+  .layer-panel .list button { padding-inline: 10px 7px; gap: 6px }
+  .layer-status { gap: 7px }
+}
+@media (max-height: 810px) {
+  .layer-tabs { height: 40px }
+  .layer-panel .search { margin: 8px 10px }
+  .layer-root { min-height: 32px }
+  .layer-panel .list button { padding-block: 3px }
+  .art-tools { padding-block: 4px }
+}
 .art-overlay { position: absolute; inset: 0; cursor: crosshair; touch-action: none }
 .art-overlay.move { cursor: move }
 .art-overlay image { filter: brightness(.85) sepia(100%) saturate(450%) hue-rotate(100deg) }

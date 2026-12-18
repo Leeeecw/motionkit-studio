@@ -36,6 +36,49 @@ async function renderButton(element: ReactNode) {
 
 const button = (title: string) => host.querySelector<HTMLButtonElement>(`button[title^="${title}"]`)!
 
+it('reveals matching bones with ancestors and restores folds without undo entries', async () => {
+  await act(async () => root.render(<App />))
+  const click = (title: string) => act(async () => button(title).click())
+  await click('뼈대 목록')
+  await click('몸통 접기')
+  expect(button('뼈 선택 · 머리')).toBeNull()
+  const search = host.querySelector<HTMLInputElement>('[aria-label="뼈대 검색"]')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '왼쪽 귀')
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(button('뼈 선택 · 몸통')).toBeTruthy()
+  expect(button('뼈 선택 · 머리')).toBeTruthy()
+  expect(button('뼈 선택 · 오른쪽 귀')).toBeNull()
+  await click('뼈 선택 · 왼쪽 귀')
+  await click('검색 지우기')
+  expect(button('뼈 선택 · 머리')).toBeNull()
+  await click('파츠 목록')
+  expect(host.querySelector('.parts .list [aria-pressed="true"]')?.textContent).toContain('왼쪽 귀')
+  expect(button('실행 취소').disabled).toBe(true)
+})
+
+it('keeps separate slot selections when two parts share a bone', async () => {
+  await act(async () => root.render(<App />))
+  const click = (title: string) => act(async () => button(title).click())
+  await click('파츠 선택 · 오른팔')
+  await click('선택 항목 설정')
+  const bind = host.querySelector<HTMLSelectElement>('select[aria-label="연결 뼈"]')!
+  expect(bind.value).toBe('armB')
+  await act(async () => {
+    bind.value = 'body'
+    bind.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await click('변경 적용')
+  await click('애니메이션')
+  for (const part of ['몸통', '오른팔']) {
+    await click('파츠 선택 · ' + part)
+    expect(button('파츠 선택 · ' + part).getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelectorAll('.parts .list [aria-pressed="true"]')).toHaveLength(1)
+    expect(host.querySelector<HTMLSelectElement>('[aria-label="애니메이션 뼈"]')!.value).toBe('body')
+  }
+})
+
 it('offers ordinary Save in File and directly in the header', async () => {
   await act(async () => root.render(<App />))
   const save = host.querySelector<HTMLButtonElement>('nav[aria-label="프로젝트"] button[aria-label="저장"]')
