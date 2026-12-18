@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type HTMLAttributes } from 'react'
-import { Crosshair, Sparkles, Trash2 } from 'lucide-react'
+import { Crosshair, Flag, Sparkles, Trash2 } from 'lucide-react'
 import { effectSpans, eventLabels, orderedEvents } from '../animation/events'
 import { frames } from '../animation/playback'
 import { FPS, type Clip, type ClipEvent, type EventName, type Project } from '../project/model'
 import type { ClipEdit } from './edit'
 
 interface Props {
+  grid: React.ReactNode
   project:Project, clip:Clip, frame:number, disabled:boolean
   seek:(n:number)=>void, select:(id:string)=>void, edit:(action:ClipEdit)=>Clip|undefined
   handlers:HTMLAttributes<HTMLDivElement>, left:(n:number)=>string
@@ -73,8 +74,9 @@ export function EventLane(props:Props) {
   return <>
     <div className="track event-track">
       <button title="효과 이벤트 추가와 편집" disabled={disabled} onClick={() => show()}>
-        <Sparkles />효과 이벤트<small>＋ 추가</small></button>
+        <Flag />효과 이벤트<small>＋ 추가</small></button>
       <div className="lane" {...handlers}>
+        {props.grid}
         {effectSpans(clip).map(({name,start,end},i) => <span key={i} className={'effect-span '+name}
           aria-label={eventLabels[name]+' 활성 구간'} style={{left:left(start*FPS),width:left((end-start)*FPS)}} />)}
         {ordered.map((event,i) => {
@@ -82,7 +84,7 @@ export function EventLane(props:Props) {
           return <button key={event.id} title={label(event)+' · '+event.name}
             className={'event-mark '+event.name} disabled={disabled}
             style={{left:left(event.time*FPS),top:stacked ? (i%2 ? '73%' : '27%') : '50%'}}
-            onPointerDown={e => e.stopPropagation()} onClick={() => show(event)} />
+            onPointerDown={e => e.stopPropagation()} onClick={() => show(event)}><Flag /></button>
         })}
         <b className="cursor" style={{left:left(frame)}}/>
       </div>

@@ -186,6 +186,21 @@ it('auto-keys numeric and direct animation edits without changing setup', () => 
   expect(field('위치 X').disabled).toBe(true)
 }))
 
+it('copies through the overflow menu and returns focus without losing the selected key', () => editor(async () => {
+  await act(async () => mark('head.x',0)!.click())
+  await click('키 편집 더보기')
+  const more = button('키 편집 더보기')!
+  expect(more.getAttribute('aria-expanded')).toBe('true')
+  await click('키 복사')
+  expect(more.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(more)
+  expect(mark('head.x',0)?.getAttribute('aria-pressed')).toBe('true')
+  await click('다음 프레임')
+  await click('키 편집 더보기')
+  await click('키 붙여넣기')
+  expect(mark('head.x',1)?.getAttribute('aria-pressed')).toBe('true')
+}))
+
 it('selects a rectangle, moves, copies, pastes and deletes a group with one undo per action', () => editor(async () => {
   await act(async () => mark('head.x',0)!.click())
   await act(async () => {mark('head.r',30)!.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}))})

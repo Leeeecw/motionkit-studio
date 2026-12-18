@@ -67,6 +67,16 @@ const goto = async (target:number) => {
   expect(frame()).toBe(String(target))
 }
 
+it('keeps the playhead legible when scrubbing through a ruler label', async () => {
+  const labels = () => Array.from(host.querySelectorAll('.ruler .lane span'), el => el.textContent)
+  await goto(1)
+  expect(find('.ruler b')?.textContent).toBe('1')
+  expect(labels()).not.toContain('0')
+  await goto(15)
+  expect(labels()).toContain('0')
+  expect(find('.ruler b')?.textContent).toBe('15')
+})
+
 it('previews the selected interval, keeps its curve on cancel and clears selection across clips', async () => {
   const message = () => find('.right .curve-preview')?.textContent
   const graph = () => find('.right .curve-preview svg[role="img"]')

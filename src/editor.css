@@ -145,23 +145,6 @@ aside, .stage, .timeline { display: flex; flex-direction: column; min-height: 0;
 .play:focus-visible { outline-offset: 2px }
 .play .lucide { fill: currentColor }
 .readout b { font-size: 14px; color: var(--playhead); display: inline-block; text-align: right; margin-right: 3px; min-width: 24px }
-.tracks { overflow-y: auto; scrollbar-gutter: stable }
-.track { display: grid; align-items: stretch; grid-template-columns: var(--left) minmax(0, 1fr); height: 27px; border-bottom: 1px solid #2b3340 }
-.track:nth-child(odd) { background: #1b212b }
-.track > :first-child { padding: 0 16px; font-size: 12px; display: flex; align-items: center; justify-content: start; border-radius: 0; border-right: 1px solid var(--edge); min-height: 0 }
-.track button .lucide { width: 12px }
-.track:has(button[aria-pressed="true"]) { background: var(--selection) }
-.lane { position: relative; margin: 0 26px; cursor: crosshair; touch-action: none }
-.lane::after { content: ''; position: absolute; inset: 0 -16px }
-.lane > * { position: absolute; pointer-events: none }
-.lane i, .cursor { height: calc(100% + 1px); border-left: 1px solid #333b4877 }
-.cursor { border-color: var(--playhead) }
-.key { width: 8px; height: 8px; top: 50%; background: var(--keyframe); transform: translate(-50%, -50%) rotate(45deg); border-radius: 1px }
-.track.ruler { position: sticky; top: 0; z-index: 1; height: 31px; background: #242b35; color: #aab9c9; font-size: 11px }
-.ruler strong { font-weight: 500 }
-.ruler span, .ruler b { transform: translateX(-50%); line-height: 20px; top: 4px }
-.ruler b { min-width: 25px; padding-inline: 4px; background: var(--playhead); color: var(--bg-app); text-align: center; border-radius: 4px }
-.ruler b::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border-inline: 5px solid transparent; border-top: 5px solid var(--playhead) }
 @media (max-width: 1379px) {
   :root { --left: 220px; --right: 260px }
   .history-actions { display: none }

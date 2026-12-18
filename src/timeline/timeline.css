@@ -47,30 +47,81 @@
 .clip-dialog input:not([type=checkbox]), .clip-dialog select { max-width: 72%; margin-left: auto; padding: 7px }
 .clip-dialog [role=alert], .art-error > span { max-height: 19vh; overflow: auto; color: #ffc6b0; font-size: 12px; user-select: text }
 .clip-dialog .clip-actions button:last-child { color:#132d2b; background:var(--mint) }
-.timeline .key-tools { gap: 2px; padding-right: 10px; white-space: nowrap }
-.key-tools h2 { flex: none }
-.key-tools .readout { margin-right: 3px }
-.key-count { min-width: 35px; text-align: center; color: #ffd39a }
-.key-tools button { gap: 4px }
-.lane .key-dot {
-  top: 50%; pointer-events: all; z-index: 1; width: 13px; min-width: 0; min-height: 0; height: 20px;
-  padding: 0; transform: translate(-50%,-50%); cursor: ew-resize; background: none;
+.timeline .key-tools { gap: 8px; padding-right: 16px; white-space: nowrap; background: var(--bg-toolbar) }
+.key-tools .readout { margin-inline: 8px; word-spacing: 6px }
+.key-tools .readout b { color: var(--text) }
+.key-count { min-width: 36px; text-align: center; color: var(--keyframe) }
+.key-tools > button, .key-commands button { min-width: 32px; min-height: 32px; gap: 6px }
+.key-commands { position: relative }
+.key-actions { display: flex; gap: 4px }
+.key-actions span, .key-commands .key-more { display: none }
+@media (max-width: 1379px) {
+  .timeline .key-tools { gap: 4px; padding-right: 8px }
+  .key-commands .key-more { display: inline-flex }
+  .key-actions { display: none }
+  .key-more[aria-expanded=true] + .key-actions {
+    display: grid; position: absolute; z-index: 20; bottom: calc(100% + 6px); right: 0; min-width: 156px;
+    padding: 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--bg-panel); box-shadow: 0 10px 28px #0006;
+  }
+  .key-actions button { justify-content: start; padding-inline: 12px }
+  .key-actions span { display: inline }
+  .key-time { display: none }
 }
-.lane .key-dot::before { content:''; width: 8px; height: 8px; background: var(--keyframe); border-radius: 1px; transform: rotate(45deg) }
-.track .lane button.key-dot[aria-pressed=true]::before { box-shadow: 0 0 0 2px #634e36 }
-.lane .key-dot:hover::before { outline: 2px solid white }
-.timeline .track.ruler { z-index: 2 }
-.ruler small { font-size: 10px }
-.tracks .track:has(button.key-dot[aria-pressed=true]) { background: #343235 }
-.track.order-track { background: #20252f; height: 29px }
-.order-track > button { color: #a7d8ff }
-.order-track small { font-size: 11px }
-.lane .order-mark {
-  top: 50%; z-index: 1; width: 13px; min-width: 0; min-height: 0; height: 20px;
+@media (max-width: 1099px) {
+  .timeline .key-tools { gap: 2px }
+  .key-tools .readout { margin-inline: 4px; word-spacing: 1px }
+}
+
+.tracks {
+  --row-height: 34px; --ruler-height: 36px;
+  overflow-y: auto; scrollbar-gutter: stable; scroll-padding-top: var(--ruler-height);
+  background: var(--bg-input);
+}
+@media (max-height: 810px) {
+  .tracks { --row-height: 28px; --ruler-height: 32px }
+}
+.track {
+  display: grid; grid-template-columns: var(--left) minmax(0, 1fr);
+  height: var(--row-height); border-bottom: 1px solid var(--border);
+}
+.track > button {
+  min-height: 0; min-width: 0; padding: 0 16px; justify-content: start; gap: 12px;
+  border-radius: 0; border-right: 1px solid var(--border); background: var(--bg-panel); font-size: 12px;
+}
+.track > button[aria-pressed=true] { box-shadow: inset 3px 0 var(--accent); font-weight: 700 }
+.track > button[aria-pressed=true] .lucide { color: var(--accent) }
+.track[data-track]:has(> button[aria-pressed=true], .key-dot[aria-pressed=true]) {
+  background: color-mix(in srgb, var(--selection) 55%, var(--bg-input));
+}
+.lane { position: relative; margin: 0 24px; cursor: crosshair; touch-action: none }
+.lane::after { content: ''; position: absolute; inset: 0 -16px }
+.lane > * { position: absolute; pointer-events: none }
+.lane i, .cursor { height: calc(100% + 1px); border-left: 1px solid var(--border) }
+.cursor { border-color: var(--playhead); border-width: 2px; transform: translateX(-1px) }
+.track.ruler {
+  position: sticky; top: 0; z-index: 2; height: var(--ruler-height);
+  background: var(--bg-input); color: var(--text-muted); font-size: 12px;
+}
+.ruler .lane span, .ruler b { transform: translateX(-50%); line-height: 20px; top: 4px }
+.ruler .lane span::after, .ruler b::after {
+  content: ''; position: absolute; left: 50%; top: 100%; height: calc(var(--ruler-height) - 24px);
+  border-left: 1px solid var(--border);
+}
+.ruler b { min-width: 30px; padding-inline: 4px; background: var(--playhead); color: var(--bg-app); text-align: center; border-radius: 4px }
+.ruler b::after { border-left: 2px solid var(--playhead); transform: translateX(-1px) }
+.lane > button {
+  top: 50%; z-index: 1; width: 16px; min-width: 0; min-height: 0; height: 24px;
   padding: 0; transform: translate(-50%,-50%); background: none; pointer-events: all;
 }
-.lane .order-mark::before { content: ''; width: 8px; height: 8px; background: #8cc8ff; border-radius: 1px; transform: rotate(45deg) }
-.lane .order-mark:hover::before { outline: 2px solid white }
+.lane .key-dot { cursor: ew-resize }
+.lane .key-dot::before, .lane .order-mark::before {
+  content:''; width: 9px; height: 9px; border-radius: 1px; transform: rotate(45deg);
+  background: var(--keyframe);
+}
+.lane .order-mark::before { background: var(--bg-input); box-shadow: inset 0 0 0 2px var(--keyframe) }
+.lane .key-dot[aria-pressed=true]::before { outline: 2px solid var(--text) }
+.lane button:hover::before { outline: 2px solid var(--accent) }
 .order-warning { margin: 0; color: #ffd39a; font-size: 12px }
 .order-header { display: flex; justify-content: space-between; color: var(--muted) }
 .order-list { display: grid; gap: 4px; max-height: 42vh; overflow-y: auto }
@@ -92,8 +143,4 @@
   .right .pose-fields, .curve-preview, .right > .bar { padding-inline: 10px }
   .pose-fields .rig-fields label { gap: 3px }
   .pose-fields .rig-fields input { padding-inline: 2px }
-}
-@media (max-width: 1080px) {
-  .key-time { display:none }
-  .key-tools .divider { margin-inline: 4px }
 }

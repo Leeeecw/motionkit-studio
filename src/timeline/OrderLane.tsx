@@ -5,6 +5,7 @@ import type { Clip, Project } from '../project/model'
 import type { ClipEdit } from './edit'
 
 interface Props {
+  grid: React.ReactNode
   project: Project, clip: Clip, frame: number, disabled: boolean
   seek: (n: number) => void, edit: (action: ClipEdit, onError?: (message: string) => void) => Clip | undefined
   handlers: HTMLAttributes<HTMLDivElement>, left: (n: number) => string
@@ -92,6 +93,7 @@ export function OrderLane(props: Props) {
         <Layers3 />그리기 순서<small>＋ 편집</small>
       </button>
       <div className="lane" {...handlers}>
+        {props.grid}
         {keys.map(key => <button key={key.frame} data-frame={key.frame}
           title={'그리기 순서 · ' + key.frame + '프레임'}
           disabled={disabled} className="order-mark"

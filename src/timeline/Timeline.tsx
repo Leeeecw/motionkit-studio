@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
-  ClipboardPaste, Copy, Diamond, Lock, Pause, Play, Repeat1, SkipBack, SkipForward, Trash2, Spline, Repeat2 } from 'lucide-react'
+  ClipboardPaste, Copy, Bone, Ellipsis, Lock, Pause, Play, Repeat1, SkipBack, SkipForward, Trash2, Spline, Repeat2 } from 'lucide-react'
 import { FPS, type Clip, type Project } from '../project/model'
 import { channels, copyKeys, trackBone, type ClipEdit, type CopiedKey, type KeyRef } from './edit'
 import './timeline.css'
@@ -61,18 +61,50 @@ export function useKeySelection(project:Project, clip:Clip, selected:string, set
   return {selection,pick,single,filter,rows,key,interval,reason,panel,open}
 }
 
+function KeyCommands({children,disabled}:{children:ReactNode,disabled:boolean}) {
+  const [expanded,setExpanded] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  function dismiss() {
+    if (!expanded) return
+    setExpanded(false)
+    trigger.current?.focus()
+  }
+  return <div className="key-commands"
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(false) }}
+    onKeyDown={e => { if (e.key === 'Escape') dismiss() }}>
+    <button ref={trigger} className="key-more" title="키 편집 더보기" aria-label="키 편집 더보기"
+      disabled={disabled} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><Ellipsis /></button>
+    <div className="key-actions" onClick={dismiss}>{children}</div>
+  </div>
+}
+
 export function Timeline({project,clip,selected,select,frame,seek,playing,toggle,disabled,edit,preview:options,configure,keys,children}: Props) {
   const {selection,pick,single,filter,rows,key,interval,panel,open} = keys
   const [clipboard,copy] = useState<CopiedKey[]>([])
   const [offset,preview] = useState(0)
   const drag = useRef<{start:number, width:number, keys:KeyRef[], clip:Clip} | undefined>(undefined)
   const dragged = useRef(false)
+  const tracks = useRef<HTMLDivElement>(null)
+  const lastBone = useRef(selected)
+  useLayoutEffect(() => {
+    if (lastBone.current === selected) return
+    lastBone.current = selected
+    tracks.current?.querySelector('.track[data-track] > button[aria-pressed=true]')?.scrollIntoView({block:'nearest'})
+  }, [selected])
+  function selectInTrack(id:string) {
+    // Keep the pointer over the clicked channel during key drags and range selection.
+    lastBone.current = id
+    select(id)
+  }
   const end = clip.endFrame
   const left = (t:number) => (100 * t / end) + '%'
   const step = [1,2,5,10,20,30,60].find(s => end <= s * 12) ?? Math.ceil(end/12)
   const ticks = [0]
   while (ticks[ticks.length - 1] + step * 1.5 <= end) ticks.push(ticks[ticks.length - 1] + step)
   ticks.push(end)
+  const grid = ticks.map(t => <i key={t} style={{left:left(t)}} />)
+  // Reserve at least 28px around the playhead even on the narrowest lane.
+  const visibleLabels = ticks.filter(t => Math.abs(t-frame) > end * 0.04)
   const times = useMemo(() => [...new Set([
     ...rows.flatMap(row => row.keys.map(k => k.frame)),
     ...(clip.drawOrder ?? []).map(k => k.frame),
@@ -113,7 +145,7 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
     } else if (e.ctrlKey) {
       keys = selection.some(k => same(k,key)) ? selection.filter(k => !same(k,key)) : [...selection,key]
     }
-    select(trackBone(keys.length === 1 ? keys[0].track : key.track))
+    selectInTrack(trackBone(keys.length === 1 ? keys[0].track : key.track))
     pick({clip,keys})
     seek(key.frame)
   }
@@ -162,7 +194,9 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
       <button title="다음 프레임 (→)" disabled={disabled} onClick={() => seek(frame+1)}><ChevronRight /></button>
       <button title="다음 키" disabled={disabled || next === undefined} onClick={() => seek(next!)}><ChevronsRight /></button>
       <button title="끝으로 (End)" disabled={disabled} onClick={() => seek(end)}><SkipForward /></button>
-      <span className="readout number"><b>{frame}</b> / {end} 프레임</span>
+      <span className="readout number"><b>{frame}</b> / {end}</span>
+      <span>{FPS} FPS</span>
+      <span className="number key-time">{(frame/FPS).toFixed(2)} / {(end/FPS).toFixed(2)}초</span>
       <select className="speed" aria-label="재생 속도" title="재생 속도" disabled={disabled} value={options.speed}
         onChange={e => configure({...options,speed:+e.target.value})}>
         {[0.25,0.5,1,2].map(n => <option value={n} key={n}>{n}×</option>)}
@@ -170,20 +204,19 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
       <button title="반복과 표시 · 자세 겹치기, 바닥선, 발 위치" disabled={disabled}
         aria-pressed={options.start > 0 || options.end < end || options.previous || options.next || options.ground || options.feet}
         onClick={() => { seek(frame); open('preview') }}><Repeat2 />반복·표시</button>
-      <span className="divider" />
+      <span className="grow" />
       <span className="key-count">{offset ? (offset>0 ? '+' : '') + offset + ' f' : selection.length + '개'}</span>
       <button title="선택 키 왼쪽으로 한 프레임" disabled={disabled || !selection.length} onClick={() => move(-1)}><ArrowLeft /></button>
       <button title="선택 키 오른쪽으로 한 프레임" disabled={disabled || !selection.length} onClick={() => move(1)}><ArrowRight /></button>
-      <button title="키 복사" disabled={disabled || !selection.length} onClick={() => copy(copyKeys(clip,selection))}><Copy /></button>
-      <button title="키 붙여넣기 · 현재 프레임" disabled={disabled || !clipboard.length} onClick={paste}><ClipboardPaste /></button>
-      <button title="선택 키 삭제" disabled={disabled || !selection.length} onClick={() => edit({type:'delete',selection})}><Trash2 /></button>
+      <button title="선택 키 삭제" disabled={disabled || !selection.length} onClick={() => edit({type:'delete',selection})}><Trash2 />키 삭제</button>
       <button title="곡선 편집 · 다음 키가 있는 시작 키 하나 선택" disabled={disabled || !interval}
-        onClick={() => { seek(frame); open('curve') }}><Spline />곡선</button>
-      <button title="첫 자세를 마지막에 복사" disabled={disabled || (!Object.keys(clip.tracks).length && !clip.drawOrder?.length)}
-        onClick={() => edit({type:'loop'})}><Repeat1 />첫 자세</button>
-      <span className="grow" />
-      <span className="number key-time">{(frame/FPS).toFixed(2)} / {(end/FPS).toFixed(2)}초</span>
-      <span className="divider" /><span>{FPS} fps</span>
+        onClick={() => { seek(frame); open('curve') }}><Spline />곡선 편집</button>
+      <KeyCommands disabled={disabled}>
+        <button title="키 복사" disabled={disabled || !selection.length} onClick={() => copy(copyKeys(clip,selection))}><Copy /><span>키 복사</span></button>
+        <button title="키 붙여넣기 · 현재 프레임" disabled={disabled || !clipboard.length} onClick={paste}><ClipboardPaste /><span>키 붙여넣기</span></button>
+        <button title="첫 자세를 마지막에 복사" disabled={disabled || (!Object.keys(clip.tracks).length && !clip.drawOrder?.length)}
+          onClick={() => edit({type:'loop'})}><Repeat1 />첫 자세</button>
+      </KeyCommands>
     </div>
     {panel === 'preview' && <PreviewPanel project={project} preview={options} endFrame={end}
       apply={configure} close={() => open(undefined)} />}
@@ -192,7 +225,7 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
         if (updated) pick({clip:updated,keys:[key]})
         open(undefined)
       }} />}
-    <div className="tracks grow" key={clip.id}>
+    <div className="tracks grow" ref={tracks} key={clip.id}>
       <div className="track ruler">
         <button title="선택한 뼈의 트랙만 보기" aria-pressed={single} disabled={disabled}
           onClick={() => { filter(!single); pick(undefined) }}>
@@ -201,18 +234,18 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
         <div className="lane" {...handlers}>
           {(options.start > 0 || options.end < end) && <i className="loop-region"
             style={{left:left(options.start),width:left(options.end-options.start)}} />}
-          {ticks.map(t => <span key={t} style={{left:left(t)}}>{t}</span>)}
+          {visibleLabels.map(t => <span key={t} style={{left:left(t)}}>{t}</span>)}
           <b style={{left:left(frame)}}>{frame}</b>
         </div>
       </div>
-      <EventLane {...{project,clip,frame,seek,select,edit,disabled,left,handlers}} />
-      <OrderLane {...{project,clip,frame,seek,edit,disabled,left,handlers}} />
+      <EventLane {...{project,clip,frame,seek,select,edit,disabled,left,handlers,grid}} />
+      <OrderLane {...{project,clip,frame,seek,edit,disabled,left,handlers,grid}} />
       {rows.map(({track,bone,channel,keys}) => <div className="track" key={track} data-track={track}>
-        <button aria-pressed={selected === bone.id} disabled={disabled} onClick={() => {pick(undefined);select(bone.id)}}>
-          {bone.locked ? <Lock /> : <Diamond />}<span className="truncate">{bone.name}</span><small>{labels[channel]}</small>
+        <button aria-pressed={selected === bone.id} disabled={disabled} onClick={() => {pick(undefined);selectInTrack(bone.id)}}>
+          {bone.locked ? <Lock /> : <Bone />}<span className="truncate">{bone.name}</span><small>{labels[channel]}</small>
         </button>
         <div className="lane" {...handlers}>
-          {ticks.map(t => <i key={t} style={{left:left(t)}} />)}
+          {grid}
           {keys.map(({frame:t}) => {
             const key = {track,frame:t}
             const active = selection.some(k => same(k,key))
