@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
-  ClipboardPaste, Copy, Diamond, Lock, Pause, Play, Repeat1, SkipBack, SkipForward, Timer, Trash2, Spline, Repeat2 } from 'lucide-react'
+  ClipboardPaste, Copy, Diamond, Lock, Pause, Play, Repeat1, SkipBack, SkipForward, Trash2, Spline, Repeat2 } from 'lucide-react'
 import { FPS, type Clip, type Project } from '../project/model'
 import { channels, copyKeys, trackBone, type ClipEdit, type CopiedKey, type KeyRef } from './edit'
 import './timeline.css'
@@ -12,6 +12,8 @@ import { EventLane } from './EventLane'
 import { OrderLane } from './OrderLane'
 
 interface Props {
+  children: ReactNode
+  keys: ReturnType<typeof useKeySelection>
   preview:Preview
   configure:(options:Preview)=>void
   project: Project
@@ -29,27 +31,43 @@ interface Props {
 const labels = {x:'위치 X',y:'위치 Y',r:'회전',sx:'크기 X',sy:'크기 Y'}
 const same = (a:KeyRef,b:KeyRef) => a.track === b.track && a.frame === b.frame
 
-export function Timeline({project,clip,selected,select,frame,seek,playing,toggle,disabled,edit,preview:options,configure}: Props) {
-  const [panel,open] = useState<'curve'|'preview'>()
+export function useKeySelection(project:Project, clip:Clip, selected:string, setup:boolean) {
   const [picked,pick] = useState<{clip:Clip, keys:KeyRef[]}>()
-  const [clipboard,copy] = useState<CopiedKey[]>([])
+  const [panel,open] = useState<'curve'|'preview'>()
   const [single,filter] = useState(false)
-  const [offset,preview] = useState(0)
-  const drag = useRef<{start:number, width:number, keys:KeyRef[], clip:Clip} | undefined>(undefined)
-  const dragged = useRef(false)
-  const selection = picked?.clip === clip && (!single || picked.keys.every(k => trackBone(k.track) === selected))
-    ? picked.keys : []
+  if (picked && (setup || picked.clip !== clip || (single && picked.keys.some(k => trackBone(k.track) !== selected)))) {
+    pick(undefined)
+    open(undefined)
+  }
+  const selection = picked?.keys ?? []
   const rows = useMemo(() => project.bones.flatMap(bone => channels.flatMap(channel => {
     const track = bone.id + '.' + channel
     const keys = clip.tracks[track] ?? []
     if (bone.id !== selected && (single || !keys.length)) return []
     return [{bone,track,channel,keys}]
   })), [project.bones,clip,selected,single])
-  const end = clip.endFrame
   const key = selection.length === 1 ? selection[0] : undefined
   const row = rows.find(r => r.track === key?.track)
   const start = row?.keys.find(k => k.frame === key?.frame)
-  const finish = row?.keys.find(k => k.frame > key!.frame)
+  const finish = start && row?.keys.find(k => k.frame > start.frame)
+  const reason = selection.length > 1 ? '키를 하나만 선택하세요.'
+    : !row || !start ? '시작 키를 선택하세요.'
+    : row.bone.locked ? '잠긴 뼈의 키입니다.'
+    : !finish ? '마지막 키에는 다음 구간이 없습니다.' : ''
+  const interval = row && start && finish && !reason ? {
+    initial:start.curve, scale:row.channel.startsWith('s'),
+    title:row.bone.name+' · '+labels[row.channel]+' · '+start.frame+' → '+finish.frame+'프레임',
+  } : undefined
+  return {selection,pick,single,filter,rows,key,interval,reason,panel,open}
+}
+
+export function Timeline({project,clip,selected,select,frame,seek,playing,toggle,disabled,edit,preview:options,configure,keys,children}: Props) {
+  const {selection,pick,single,filter,rows,key,interval,panel,open} = keys
+  const [clipboard,copy] = useState<CopiedKey[]>([])
+  const [offset,preview] = useState(0)
+  const drag = useRef<{start:number, width:number, keys:KeyRef[], clip:Clip} | undefined>(undefined)
+  const dragged = useRef(false)
+  const end = clip.endFrame
   const left = (t:number) => (100 * t / end) + '%'
   const step = [1,2,5,10,20,30,60].find(s => end <= s * 12) ?? Math.ceil(end/12)
   const ticks = [0]
@@ -95,8 +113,8 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
     } else if (e.ctrlKey) {
       keys = selection.some(k => same(k,key)) ? selection.filter(k => !same(k,key)) : [...selection,key]
     }
+    select(trackBone(keys.length === 1 ? keys[0].track : key.track))
     pick({clip,keys})
-    select(trackBone(key.track))
     seek(key.frame)
   }
 
@@ -112,6 +130,7 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
     const updated = edit({type:'paste',keys:clipboard,frame})
     if (updated) {
       if (clipboard.some(k => trackBone(k.track) !== selected)) filter(false)
+      if (clipboard.length === 1) select(trackBone(clipboard[0].track))
       const first = Math.min(...clipboard.map(k => k.frame))
       pick({clip:updated, keys:clipboard.map(k => ({track:k.track, frame:k.frame-first+frame}))})
     }
@@ -133,7 +152,7 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
 
   return <section className="timeline" aria-label="타임라인">
     <div className="transport key-tools">
-      <h2><Timer /><span className="truncate">{clip.name}</span></h2>
+      {children}
       <button title="처음으로 (Home)" disabled={disabled} onClick={() => seek(0)}><SkipBack /></button>
       <button title="이전 키" disabled={disabled || prev === undefined} onClick={() => seek(prev!)}><ChevronsLeft /></button>
       <button title="이전 프레임 (←)" disabled={disabled} onClick={() => seek(frame-1)}><ChevronLeft /></button>
@@ -158,7 +177,7 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
       <button title="키 복사" disabled={disabled || !selection.length} onClick={() => copy(copyKeys(clip,selection))}><Copy /></button>
       <button title="키 붙여넣기 · 현재 프레임" disabled={disabled || !clipboard.length} onClick={paste}><ClipboardPaste /></button>
       <button title="선택 키 삭제" disabled={disabled || !selection.length} onClick={() => edit({type:'delete',selection})}><Trash2 /></button>
-      <button title="곡선 편집 · 다음 키가 있는 시작 키 하나 선택" disabled={disabled || !finish || row?.bone.locked}
+      <button title="곡선 편집 · 다음 키가 있는 시작 키 하나 선택" disabled={disabled || !interval}
         onClick={() => { seek(frame); open('curve') }}><Spline />곡선</button>
       <button title="첫 자세를 마지막에 복사" disabled={disabled || (!Object.keys(clip.tracks).length && !clip.drawOrder?.length)}
         onClick={() => edit({type:'loop'})}><Repeat1 />첫 자세</button>
@@ -168,9 +187,7 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
     </div>
     {panel === 'preview' && <PreviewPanel project={project} preview={options} endFrame={end}
       apply={configure} close={() => open(undefined)} />}
-    {panel === 'curve' && key && row && start && finish && <CurvePanel initial={start.curve}
-      title={row.bone.name+' · '+labels[row.channel]+' · '+start.frame+' → '+finish.frame+'프레임'}
-      scale={row.channel.startsWith('s')} close={() => open(undefined)} apply={curve => {
+    {panel === 'curve' && key && interval && <CurvePanel {...interval} close={() => open(undefined)} apply={curve => {
         const updated = edit({type:'curve',...key,curve})
         if (updated) pick({clip:updated,keys:[key]})
         open(undefined)

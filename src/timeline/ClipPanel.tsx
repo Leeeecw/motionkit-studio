@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Clapperboard, CopyPlus, Film, Plus, Settings2, Sparkles, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, CopyPlus, Film, Plus, Settings2, Sparkles, Trash2 } from 'lucide-react'
 import { FPS, type Clip, type Project } from '../project/model'
 import { editClip, exportEnabled, type ClipEdit, type EditResult } from './edit'
 
@@ -10,7 +10,6 @@ interface Props {
   choose: (id:string) => void
   edit: (action:ClipEdit) => Clip | undefined
   apply: (project:Project) => void
-  children: ReactNode
 }
 
 export function conflictMessage(result:EditResult) {
@@ -63,29 +62,60 @@ function Settings({project,clip,remove,close,apply}: Pick<Props,'project'|'clip'
   </dialog>
 }
 
-export function ClipPanel({project,clip,disabled,choose,edit,apply,children}:Props) {
+export function ClipPanel({project,clip,disabled,choose,edit,apply}:Props) {
   const [dialog,open] = useState<'settings'|'remove'>()
+  const [expanded,show] = useState(false)
+  const picker = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const active = useRef<HTMLButtonElement>(null)
-  useEffect(() => {active.current?.scrollIntoView({block:'nearest'})},[clip.id])
-  return <aside className="right">
-    <div className="bar clip-tools">
-      <h2><Clapperboard />동작</h2><span className="count">{project.clips.length}</span>
-      <span className="grow" />
-      <button disabled={disabled} title="동작 추가" onClick={() => edit({type:'add'})}><Plus /></button>
-      <button disabled={disabled} title="동작 복제" onClick={() => edit({type:'duplicate'})}><CopyPlus /></button>
-      <button disabled={disabled} title="동작 설정 · 표시 이름, 게임 이름, 길이" onClick={() => open('settings')}><Settings2 /></button>
-      <button disabled={disabled || project.clips.length === 1} title="동작 삭제" onClick={() => open('remove')}><Trash2 /></button>
+  useEffect(() => {
+    if (!expanded) return
+    active.current?.scrollIntoView({block:'nearest'})
+    function outside(e:Event) {
+      if (!picker.current?.contains(e.target as Node)) show(false)
+    }
+    document.addEventListener('pointerdown',outside)
+    document.addEventListener('focusin',outside)
+    return () => {
+      document.removeEventListener('pointerdown',outside)
+      document.removeEventListener('focusin',outside)
+    }
+  },[expanded,clip.id])
+  function dismiss() {
+    show(false)
+    trigger.current?.focus()
+  }
+  return <div className="clip-picker" ref={picker} onKeyDown={e => {
+    if (expanded && e.key === 'Escape') {
+      e.preventDefault()
+      dismiss()
+    }
+  }}>
+    <button className="clip-trigger" ref={trigger} title={'동작 선택 · '+clip.name} disabled={disabled}
+      aria-label={'동작 선택 · '+clip.name} aria-expanded={expanded} onClick={() => show(!expanded)}>
+      <span className="truncate">{clip.name}</span><ChevronDown />
+    </button>
+    <div className="clip-menu" hidden={!expanded} onClick={e => {
+      if ((e.target as Element).closest('button')) dismiss()
+    }}>
+      <div className="bar clip-tools">
+        <strong>동작</strong><span className="count">{project.clips.length}</span>
+        <span className="grow" />
+        <button disabled={disabled} title="동작 추가" onClick={() => edit({type:'add'})}><Plus /></button>
+        <button disabled={disabled} title="동작 복제" onClick={() => edit({type:'duplicate'})}><CopyPlus /></button>
+        <button disabled={disabled} title="동작 설정 · 표시 이름, 게임 이름, 길이" onClick={() => open('settings')}><Settings2 /></button>
+        <button disabled={disabled || project.clips.length === 1} title="동작 삭제" onClick={() => open('remove')}><Trash2 /></button>
+      </div>
+      <div className="list clips grow">
+        {project.clips.map(c => <button key={c.id} aria-pressed={c === clip} onClick={() => { if (c !== clip) choose(c.id) }}
+          ref={c === clip ? active : undefined} disabled={disabled}
+          title={c.name + ' · ' + (exportEnabled(c) ? c.gameName ?? '게임 이름 없음' : '내보내기 제외')}>
+          {c === clip ? <Sparkles /> : <Film />}
+          <span className="truncate">{c.name}</span>
+          <small>{(c.endFrame / FPS).toFixed(2)}초</small>
+        </button>)}
+      </div>
     </div>
-    <div className="list clips grow">
-      {project.clips.map(c => <button key={c.id} aria-pressed={c === clip} onClick={() => choose(c.id)}
-        ref={c === clip ? active : undefined} disabled={disabled}
-        title={c.name + ' · ' + (exportEnabled(c) ? c.gameName ?? '게임 이름 없음' : '내보내기 제외')}>
-        {c === clip ? <Sparkles /> : <Film />}
-        <span className="truncate">{c.name}</span>
-        <small>{(c.endFrame / FPS).toFixed(2)}초</small>
-      </button>)}
-    </div>
-    {children}
     {dialog && <Settings {...{project,clip,apply}} remove={dialog === 'remove'} close={() => open(undefined)} />}
-  </aside>
+  </div>
 }

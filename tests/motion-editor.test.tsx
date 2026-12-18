@@ -67,6 +67,72 @@ const goto = async (target:number) => {
   expect(frame()).toBe(String(target))
 }
 
+it('previews the selected interval, keeps its curve on cancel and clears selection across clips', async () => {
+  const message = () => find('.right .curve-preview')?.textContent
+  const graph = () => find('.right .curve-preview svg[role="img"]')
+  expect(message()).toContain('키를 선택')
+  await act(async () => find('[data-track="head.r"] button[data-frame="0"]')!.click())
+  expect(message()).toContain('회전 · 0 → 30')
+  expect(graph()).toBeTruthy()
+  await click('곡선 편집')
+  await click('유지')
+  await click('곡선 취소')
+  expect(message()).not.toContain('유지')
+  await click('곡선 편집')
+  await click('유지')
+  await click('곡선 적용')
+  expect(message()).toContain('유지')
+  await click('기본 공격 ·')
+  await click('대기 ·')
+  expect(graph()).toBeNull()
+  expect(button('선택 키 삭제')?.disabled).toBe(true)
+})
+
+it('clears the preview when selecting a different bone and explains unavailable intervals', async () => {
+  const message = () => find('.curve-preview')?.textContent
+  const key = (frame:number) => find('[data-track="head.r"] button[data-frame="'+frame+'"]')!
+  await act(async () => key(60).click())
+  expect(message()).toContain('마지막 키')
+  await act(async () => { key(0).dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true})) })
+  expect(message()).toContain('하나만')
+  await act(async () => key(0).click())
+  await choose('애니메이션 뼈','body')
+  expect(button('곡선 편집')?.disabled).toBe(true)
+  expect(message()).toContain('키를 선택')
+  await choose('애니메이션 뼈','head')
+  await click('뼈대 설정')
+  await click('뼈 잠금')
+  await click('애니메이션')
+  await act(async () => key(0).click())
+  expect(message()).toContain('잠긴 뼈')
+  expect(button('곡선 편집')?.disabled).toBe(true)
+})
+
+it('keeps the inspector on the remaining key after toggling a second bone out of a group', async () => {
+  await act(async () => find('[data-track="head.r"] button[data-frame="0"]')!.click())
+  const toggleBody = () => act(async () => {
+    find('[data-track="body.r"] button[data-frame="0"]')!.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}))
+  })
+  await toggleBody()
+  expect(find('.key-count')?.textContent).toBe('2개')
+  await toggleBody()
+  expect(host.querySelector<HTMLSelectElement>('[aria-label="애니메이션 뼈"]')?.value).toBe('head')
+  expect(find('.curve-preview')?.textContent).toContain('회전 · 0 → 30')
+})
+
+it('opens the transport clip picker without seeking and duplicates the active clip', async () => {
+  await goto(12)
+  expect(find('.transport .clips')).toBeTruthy()
+  await click('동작 선택')
+  await click('동작 선택')
+  expect(frame()).toBe('12')
+  const count = host.querySelectorAll('.clips button').length
+  await click('동작 선택')
+  await click('동작 복제')
+  expect(host.querySelectorAll('.clips button')).toHaveLength(count + 1)
+  expect(find('[data-track="head.r"] button[data-frame="30"]')).toBeTruthy()
+})
+
 it('validates Bezier handles, updates the sampled rotation and undoes together', async () => {
   await act(async () => find('[data-track="head.r"] button[data-frame="0"]')!.click())
   await click('곡선 편집')

@@ -3,9 +3,19 @@ import { Spline } from 'lucide-react'
 import { validCurve } from '../animation/curve'
 import type { Curve } from '../project/model'
 
-const modes = {linear:'선형',hold:'유지',ease:'부드러움',bezier:'베지어'}
+export const modes = {linear:'선형',hold:'유지',ease:'부드러움',bezier:'베지어'}
 type Mode = keyof typeof modes
 const fields = ['x1','y1','x2','y2'] as const
+const left = 18, width = 284, bottom = 150, height = 126
+const X = (t:number) => left+t*width
+const Y = (t:number) => bottom-t*height
+
+export function CurvePath({curve}:{curve:Curve}) {
+  const path = curve === 'linear' ? 'L302 24' : curve === 'hold' ? 'H302 V24'
+    : curve === 'ease' ? 'C112.667 150 207.333 24 302 24'
+    : ['C',X(curve.x1),Y(curve.y1),X(curve.x2),Y(curve.y2),302,24].join(' ')
+  return <path d={'M18 150 '+path} stroke="var(--accent)" strokeWidth="3" fill="none"/>
+}
 
 export function CurvePanel({initial,title,scale,apply,close}:{
   initial:Curve, title:string, scale:boolean, apply:(curve:Curve)=>void, close:()=>void
@@ -19,12 +29,6 @@ export function CurvePanel({initial,title,scale,apply,close}:{
   const curve = mode === 'bezier' ? bezier : mode
   const valid = validCurve(curve,scale) && (mode !== 'bezier' || fields.every(k => points[k]))
   const {x1,x2,y1,y2} = bezier
-  const left = 18, width = 284, bottom = 150, height = 126
-  const X = (t:number) => left+t*width
-  const Y = (t:number) => bottom-t*height
-  const path = mode === 'linear' ? 'L302 24' : mode === 'hold' ? 'H302 V24'
-    : mode === 'ease' ? 'C112.667 150 207.333 24 302 24'
-    : ['C',X(x1),Y(y1),X(x2),Y(y2),302,24].join(' ')
 
   function handle(id:1|2,px:number,py:number) {
     function drag(e:PointerEvent<SVGCircleElement>) {
@@ -52,7 +56,7 @@ export function CurvePanel({initial,title,scale,apply,close}:{
     <svg viewBox="0 0 320 174" className="curve-graph" aria-label="시간에 따른 변화량">
       <path d="M18 24H302V150H18Z M160 24V150 M18 87H302" stroke="#303e4d" fill="none"/>
       <path d="M18 150L302 24" stroke="#647788" strokeDasharray="4 5"/>
-      {valid && <path d={'M18 150 '+path} stroke="var(--mint)" strokeWidth="2.5" fill="none"/>}
+      {valid && <CurvePath curve={curve}/>}
       {mode === 'bezier' && valid && <>{handle(1,x1,y1)}{handle(2,x2,y2)}</>}
     </svg>
     {mode === 'bezier' && <>
@@ -61,7 +65,7 @@ export function CurvePanel({initial,title,scale,apply,close}:{
           onChange={e => change({...points,[key]:e.target.value})} /></label>)}</div>
       <p role={valid ? undefined : 'alert'}>0 ≤ X1 ≤ X2 ≤ 1 {scale ? ' · 크기의 Y값은 0~1' : ' · 점을 끌거나 숫자를 입력하세요.'}</p>
     </>}
-    <div className="clip-actions"><button onClick={close}>취소</button>
+    <div className="clip-actions"><button title="곡선 취소" onClick={close}>취소</button>
       <button title="곡선 적용" disabled={!valid} onClick={() => apply(curve)}>적용</button></div>
   </dialog>
 }

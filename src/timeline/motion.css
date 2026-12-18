@@ -18,7 +18,7 @@
 .lane .event-mark::before { content: ''; width: 9px; height: 9px; background: var(--event); border-radius: 50%; outline: 2px solid #181c24 }
 .lane .event-mark.clear_vfx::before { border-radius: 1px; width: 5px; height: 11px }
 .lane .event-mark:hover::before { outline-color: white }
-.motion-dialog { font-size: 13px; white-space: normal; overflow-wrap: anywhere }
+.motion-dialog, .clip-picker .clip-dialog { font-size: 13px; white-space: normal; overflow-wrap: anywhere }
 .motion-dialog small { white-space: normal; margin-left: 0; font-size: 11px }
 .motion-dialog .motion-pair { display: grid; gap: 10px 16px; grid-template-columns: repeat(2,minmax(0,1fr)) }
 .motion-dialog .motion-pair label { gap: 5px; font-size: 12px }
@@ -33,10 +33,8 @@
 .curve-graph circle { cursor: grab }
 @media (max-width: 1190px) {
   .key-tools .key-time, .key-tools .key-time + .divider { display: none }
-  .timeline .key-tools h2 { width: 145px }
 }
 @media (max-width: 1050px) {
-  .timeline .key-tools h2 { width: 116px; padding-inline: 9px; gap: 6px }
   .timeline .key-tools { gap: 1px; padding-right: 5px }
   .key-tools button { padding-inline: 3px; gap: 3px; min-width: 26px }
   .key-tools .divider { margin-inline: 3px }

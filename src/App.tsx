@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { Bone, DiamondPlus, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { ExportPanel, MissingPreset } from './export/ExportPanel'
 import type { Artwork } from './art/ArtPanel'
 import { PartsPanel } from './ui/PartsPanel'
@@ -12,10 +12,11 @@ import { type Project, type Snapshot, type Transform } from './project/model'
 import { Stage } from './stage/Stage'
 import { StageToolbar, type StageTool } from './stage/StageToolbar'
 import { defaults, frameAt, type Preview } from './animation/playback'
-import { Timeline } from './timeline/Timeline'
+import { Timeline, useKeySelection } from './timeline/Timeline'
+import { CurvePreview } from './timeline/CurvePreview'
 import { ClipPanel, conflictMessage } from './timeline/ClipPanel'
 import { editClip, type ClipEdit } from './timeline/edit'
-import { TransformFields } from './rig/TransformControls'
+import { Inspector } from './ui/Inspector'
 import { RigPanel } from './rig/RigPanel'
 import { previewRig, type RigEdit, type RigPreview } from './rig/edit'
 
@@ -98,6 +99,8 @@ export default function App() {
   }
   const [clipId, setClipId] = useState(project.clips[0].id)
   const clip = project.clips.find(c => c.id === clipId)!
+  const keys = useKeySelection(project,clip,selected,setup)
+  const timelineDisabled = !!manual || file.installing
   const [frame, setFrame] = useState(0)
   const [play, setPlay] = useState<{ from: number, start: number } | null>(null)
   const [options,setOptions] = useState(defaults)
@@ -124,6 +127,7 @@ export default function App() {
 
   function select(id: string, part?: string) {
     if (manual) return
+    if (id !== selected) keys.pick(undefined)
     setDrag(undefined)
     setSelected(id)
     setSlotId(part)
@@ -395,21 +399,17 @@ export default function App() {
     <Stage {...{ snapshot, pose, selected, frame, art }} clipId={stageClip} guides={tool ? undefined : preview}
       select={manual ? undefined : select} view={view}
       controls={canPose ? {bone,pose:base,preview:values => transform(values,true),change:transform,report:setArtError} : undefined} />
-    <ClipPanel {...{project,clip,choose,edit}} disabled={!!manual || file.installing} apply={applyClips}>
-      {bone && <section className="inspector pose-fields">
-        <h2><Bone /><select aria-label="애니메이션 뼈" value={selected} disabled={!!manual || file.installing} onChange={e => select(e.target.value)}>
-          {project.bones.map(b => <option key={b.id} value={b.id}>{b.name}{b.locked ? ' · 잠김' : ''}</option>)}
-        </select></h2>
-        <TransformFields key={selected} value={pose.bones[selected].local} disabled={!canPose} change={transform} />
-        <div className="pose-buttons">
-          {manual ? <button title="임시 자세 취소 (Esc)" onClick={() => finishPose(false)}><X />취소</button>
-            : <button title="자동 키" disabled={file.installing} aria-pressed={auto} onClick={() => setAuto(!auto)}>자동 키 {auto ? '켬' : '끔'}</button>}
-          <button title="키 기록" disabled={!canPose} onClick={() => manual ? finishPose(true)
-            : edit({type:'record',frame,boneId:selected,values:base.bones[selected].local})}><DiamondPlus />키 기록</button>
-        </div>
-      </section>}
-    </ClipPanel>
-    <Timeline key={'timeline-' + project.id} {...{ project, clip, selected, frame, seek, toggle, select, edit, preview, configure }} disabled={!!manual || file.installing} playing={!!play} />
+    {bone ? <Inspector {...{project,selected,select,auto,setAuto,canPose,transform}}
+      manual={!!manual} installing={file.installing} value={pose.bones[selected].local}
+      cancel={() => finishPose(false)} record={() => manual ? finishPose(true)
+        : edit({type:'record',frame,boneId:selected,values:base.bones[selected].local})}>
+      <CurvePreview interval={keys.interval} reason={keys.reason} disabled={timelineDisabled}
+        edit={() => { seek(frame); keys.open('curve') }} />
+    </Inspector> : <aside className="right">뼈를 선택하세요.</aside>}
+    <Timeline key={'timeline-' + project.id} {...{ project, clip, selected, frame, seek, toggle, select, edit, preview, configure, keys }}
+      disabled={timelineDisabled} playing={!!play}>
+      <ClipPanel {...{project,clip,choose,edit}} disabled={timelineDisabled} apply={applyClips} />
+    </Timeline>
     </>}
   </main>
 }
