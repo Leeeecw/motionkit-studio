@@ -112,6 +112,9 @@ aside, .stage, .timeline { display: flex; flex-direction: column; min-height: 0;
   background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--control-radius);
 }
 .stage-zoom .lucide { width: 14px; height: 14px }
+.stage-zoom.docked {
+  left: auto; right: calc(16px - var(--right)); bottom: calc(100% + (var(--tools-height) - 31px) / 2);
+}
 .stage-zoom .zoom {
   appearance: none; width: 50px; height: 29px; padding: 0; border: 0; cursor: pointer;
   text-align: center; font-size: 12px; color: var(--text); background: var(--bg-panel);
@@ -129,6 +132,9 @@ aside, .stage, .timeline { display: flex; flex-direction: column; min-height: 0;
 .surface, .overlay { position: absolute; inset: 0; pointer-events: none }
 .surface canvas { display: block }
 .overlay { stroke: #d4d1ed; stroke-width: 2; filter: drop-shadow(0 1px 2px #11131b) }
+/* Only interactive joints accept hits above the zoom controls. */
+.rig-overlay { z-index: 1 }
+.art-overlay, .stage .art-tip { z-index: 2 }
 .viewport [role="alert"] { position: absolute; inset: 22px; color: #ffc5ad; text-align: center }
 .timeline { grid-area: timeline; border-top: 1px solid var(--bg-app); background: #181d25 }
 .transport { height: 52px; flex: none; gap: 4px; padding-right: 18px; border-bottom: 1px solid var(--edge); color: var(--muted); font-size: 12px; background: var(--paper) }

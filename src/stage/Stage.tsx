@@ -167,7 +167,13 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
     setPan({ x: 0, y: 0 })
   }
   function magnify(factor: number) {
-    setZoom(z => Math.min(16, Math.max(0.1, z * factor)))
+    // Include every absolute preset in the fit-relative wheel and button range.
+    const min = Math.min(0.1, Math.min(...presets) / 100 / fitScale)
+    const max = Math.max(16, Math.max(...presets) / 100 / fitScale)
+    // Resizing can leave the current zoom outside the new limits.
+    setZoom(z => factor > 1
+      ? Math.max(z, Math.min(max, z * factor))
+      : Math.min(z, Math.max(min, z * factor)))
   }
 
   useEffect(fit, [clipId, project.id])
@@ -300,7 +306,7 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
           </g>
         })}
       </svg>}
-      {rig && <svg className="overlay" width={width} height={height}>
+      {rig && <svg className="overlay rig-overlay" width={width} height={height}>
         {project.bones.filter(b => !b.hidden).map(b => {
           const m = pose.bones[b.id].world
           const p = b.parentId && !project.bones.find(parent => parent.id === b.parentId)?.hidden && pose.bones[b.parentId].world
@@ -323,7 +329,7 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
       {art && <ArtOverlay art={art} pose={pose} x={x} y={y} scale={scale} preview={preview} />}
       {(failure || error) && <p role="alert">{failure || error}</p>}
     </div>
-    <div className="stage-zoom" role="group" aria-label="화면 확대 및 축소">
+    <div className={art?.tool ? 'stage-zoom docked' : 'stage-zoom'} role="group" aria-label="화면 확대 및 축소">
       <button title="축소" disabled={locked} onClick={() => magnify(0.8)}><Minus /></button>
       <select className="zoom number" aria-label="확대율" disabled={locked} value={percent}
         onChange={e => setZoom(Number(e.target.value) / 100 / fitScale)}>

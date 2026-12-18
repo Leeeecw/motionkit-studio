@@ -70,6 +70,55 @@ it('changes stage tools and absolute scale without replacing the canvas', () => 
   }
   expect(document.querySelector('.surface canvas')).toBe(canvas)
 }))
+it('keeps zoom monotonic beyond the relative range of a tiny fitted viewport', () => editor(async () => {
+  const zoom = document.querySelector<HTMLSelectElement>('select[aria-label="확대율"]')!
+  await act(async () => {
+    zoom.value = '200'
+    zoom.dispatchEvent(new Event('change',{bubbles:true}))
+  })
+  await click('확대')
+  expect(Number(zoom.value)).toBeGreaterThanOrEqual(200)
+  await act(async () => {
+    document.querySelector('.viewport')!.dispatchEvent(new WheelEvent('wheel',{deltaY:-1,bubbles:true}))
+  })
+  expect(Number(zoom.value)).toBeGreaterThanOrEqual(200)
+  await click('축소')
+  expect(Number(zoom.value)).toBe(160)
+}))
+it('never reverses zoom direction if a resize changes the fit scale', async () => {
+  let resize: () => void
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(target: Element) {
+      if (target.matches('.surface')) resize = () => this.callback([
+        { contentRect: new DOMRect(0,0,2,2) } as ResizeObserverEntry,
+      ], this)
+    }
+    unobserve() {}
+    disconnect() {}
+  })
+  await editor(async () => {
+    const zoom = document.querySelector<HTMLSelectElement>('select[aria-label="확대율"]')!
+    await act(async () => {
+      zoom.value = '200'
+      zoom.dispatchEvent(new Event('change',{bubbles:true}))
+    })
+    await act(async () => resize())
+    const before = Number(zoom.value)
+    await click('확대')
+    expect(Number(zoom.value)).toBeGreaterThanOrEqual(before)
+  })
+})
+it('clears the entire viewport for lasso starts while keeping zoom accessible', () => editor(async () => {
+  const canvas = document.querySelector('.surface canvas')
+  await click('올가미로 파츠 분리')
+  expect(document.querySelector('.art-overlay.lasso')).toBeTruthy()
+  expect(document.querySelector('.stage-zoom.docked')).toBeTruthy()
+  await click('확대')
+  await click('도구 닫기')
+  expect(document.querySelector('.stage-zoom.docked')).toBeNull()
+  expect(document.querySelector('.surface canvas')).toBe(canvas)
+}))
 const goto = async (target:number) => {
   const lane = document.querySelector<HTMLDivElement>('.ruler .lane')!
   const end = Number(document.querySelector('.readout')?.textContent?.match(/\/\s*(\d+)/)?.[1])
