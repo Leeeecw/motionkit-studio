@@ -1,19 +1,15 @@
-.export-open { background: var(--picked); color: var(--mint); white-space: nowrap; font-size: 12px; padding-inline: 10px }
-.export-dialog { width: 456px; max-height: 90vh; padding: 16px 20px 20px }
-.export-dialog div, .export-dialog label { display: flex; align-items: center; gap: 8px }
-.export-dialog section { border-top: 1px solid var(--edge); margin-top: 12px; padding-top: 14px }
-.export-dialog h2 { font-size: 14px }
+.export-open { background: var(--picked); color: var(--success); white-space: nowrap; font-size: 12px; padding-inline: 10px }
+.export-dialog input { width: 96px }
+.export-dialog div:not(.dialog-body), .export-dialog label { display: flex; align-items: center; gap: 8px }
+.export-dialog section { border-top: 1px solid var(--edge); padding-top: 12px }
+.export-dialog section h2 { font-size: 14px }
 .export-dialog p, .export-dialog footer { font-size: 12px; margin: 7px 0 0; color: var(--muted); overflow-wrap: anywhere }
-.export-dialog button { background: var(--raised); margin: 0; padding: 6px 11px; width: auto }
-.export-dialog > div button { padding: 3px; background: transparent }
-.export-dialog .primary { background: var(--mint); color: #0b2722; font-weight: 600 }
-.export-dialog .primary:hover { background: #84f0d4 }
+.export-dialog > div > button { padding: 4px; width: 32px; background: transparent }
 .export-dialog label { margin-block: 12px }
-.export-dialog input { background: #10151d; width: 90px; padding: 6px 8px; border: 1px solid var(--edge); border-radius: 6px }
-.export-dialog footer { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--edge) }
+.export-dialog footer { padding-top: 12px; margin-top: 0; border-top: 1px solid var(--edge) }
 .export-dialog article { max-height: 126px; overflow: auto; margin-top: 6px }
 .export-dialog article button { font-size: 12px; width: 100%; text-align: left; margin: 2px 0; overflow-wrap: anywhere }
 .export-dialog button.warning { color: #f7cf93 }
 .export-dialog .export-check, .export-dialog output { font-size: 12px; color: var(--mint) }
-.export-dialog output { display: block; margin-top: 8px; overflow-wrap: anywhere; user-select: text }
+.export-dialog output { display: block; max-height: 16vh; overflow: auto; overflow-wrap: anywhere; user-select: text }
 .export-dialog [role=alert], .export-dialog article button.error { color: #ffae9e }

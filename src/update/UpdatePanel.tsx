@@ -409,7 +409,7 @@ export function UpdatePanel({ file, children }: {
         도움말{badgeText && <span className="update-help-badge">{badgeText}</span>}
       </summary>
       <div>
-        {children}
+        <div className="shortcut-list">{children}</div>
         <section className="update-help" aria-label="업데이트">
           <p><span>현재 버전</span><strong className="number">{version}</strong></p>
           <label className="update-auto">

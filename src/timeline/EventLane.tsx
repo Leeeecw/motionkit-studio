@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type HTMLAttributes } from 'react'
+import { useModal } from '../ui/useModal'
+import { useState, type HTMLAttributes } from 'react'
 import { Crosshair, Flag, Sparkles, Trash2 } from 'lucide-react'
 import { effectSpans, eventLabels, orderedEvents } from '../animation/events'
 import { frames } from '../animation/playback'
@@ -17,8 +18,7 @@ function label(event:ClipEvent) {
 }
 
 function EventEditor({clip,project,frame,select,edit,seek,initial,close}:Props & {initial:string,close:()=>void}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { dialog.current?.showModal() },[])
+  const dialog = useModal()
   const [id,choose] = useState(initial)
   const event = clip.events.find(e => e.id === id)
   function anchor(slotId:string, title:string) {
@@ -26,7 +26,7 @@ function EventEditor({clip,project,frame,select,edit,seek,initial,close}:Props &
     return <button type="button" title={title+' · '+slotId} disabled={!slot || !project.bones.some(b => b.id === slot.boneId)}
       onClick={() => { select(slot!.boneId); close() }}><Crosshair />{title}</button>
   }
-  return <dialog className="recovery clip-dialog motion-dialog" ref={dialog} onCancel={close}>
+  return <dialog aria-label="효과 이벤트" className="recovery clip-dialog motion-dialog" ref={dialog} onCancel={close}>
     <form onSubmit={e => {
       e.preventDefault()
       const values = new FormData(e.currentTarget)
@@ -38,26 +38,28 @@ function EventEditor({clip,project,frame,select,edit,seek,initial,close}:Props &
       }
     }}>
       <h2><Sparkles />효과 이벤트</h2>
-      <label>편집 대상<select aria-label="편집 대상" value={id} onChange={e => choose(e.target.value)}>
-        <option value="">새 이벤트</option>
-        {orderedEvents(clip.events).map(e => <option key={e.id} value={e.id}>{label(e)}</option>)}
-      </select></label>
-      <label>종류<select name="name" aria-label="이벤트 종류" key={'name'+id} defaultValue={event?.name ?? 'attack_slash_start'}>
-        {Object.entries(eventLabels).map(([key,text]) => <option key={key} value={key}>{text} · {key}</option>)}
-      </select></label>
-      <label>프레임<input type="number" required step="any" min={0} max={clip.endFrame} name="frame" key={'frame'+id}
-        aria-label="이벤트 프레임" defaultValue={event ? frames(event.time) : frame} /></label>
-      <small>같은 시각에는 초기화를 먼저 실행합니다.</small>
+      <div className="dialog-body">
+        <label>편집 대상<select aria-label="편집 대상" value={id} onChange={e => choose(e.target.value)}>
+          <option value="">새 이벤트</option>
+          {orderedEvents(clip.events).map(e => <option key={e.id} value={e.id}>{label(e)}</option>)}
+        </select></label>
+        <label>종류<select name="name" aria-label="이벤트 종류" key={'name'+id} defaultValue={event?.name ?? 'attack_slash_start'}>
+          {Object.entries(eventLabels).map(([key,text]) => <option key={key} value={key}>{text} · {key}</option>)}
+        </select></label>
+        <label>프레임<input type="number" required step="any" min={0} max={clip.endFrame} name="frame" key={'frame'+id}
+          aria-label="이벤트 프레임" defaultValue={event ? frames(event.time) : frame} /></label>
+        <small>같은 시각에는 초기화를 먼저 실행합니다.</small>
+        <div className="anchor-tools">
+          <small>효과 위치를 편집할 뼈 선택</small>
+          <div>{anchor('slash_mesh','공격 효과 위치')}{anchor('eye_attach_slot','눈 효과 위치')}</div>
+        </div>
+      </div>
       <div className="clip-actions">
         {event && <button type="button" title="이벤트 삭제" onClick={() => {
           if (edit({type:'removeEvent',id:event.id})) close()
         }}><Trash2 />삭제</button>}
         <button type="button" onClick={close}>취소</button>
         <button title="이벤트 적용" type="submit">{event ? '적용' : '추가'}</button>
-      </div>
-      <div className="anchor-tools">
-        <small>효과 위치를 편집할 뼈 선택</small>
-        <div>{anchor('slash_mesh','공격 효과 위치')}{anchor('eye_attach_slot','눈 효과 위치')}</div>
       </div>
     </form>
   </dialog>

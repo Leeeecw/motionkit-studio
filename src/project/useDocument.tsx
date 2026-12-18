@@ -1,3 +1,4 @@
+import { useModal } from '../ui/useModal'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { documentDir, join } from '@tauri-apps/api/path'
@@ -284,11 +285,7 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose'
 }
 
 export function FileControls({ file }: {file: ReturnType<typeof useDocument>}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    if (file.copies.length) dialog.current?.showModal()
-    else dialog.current?.close()
-  }, [file.copies])
+  const dialog = useModal(file.copies.length > 0)
   return <>
     <details className="command-menu">
       <summary>파일</summary>
@@ -301,15 +298,17 @@ export function FileControls({ file }: {file: ReturnType<typeof useDocument>}) {
       </nav>
     </details>
     {file.error && <div className="file-error" role="alert">
-      {file.error}<button onClick={file.clearError} title="닫기"><X /></button>
+      <span>{file.error}</span><button onClick={file.clearError} title="닫기"><X /></button>
     </div>}
-    <dialog className="recovery" ref={dialog} onCancel={file.dismiss}>
+    <dialog aria-label="작업 복구" className="recovery" ref={dialog} onCancel={file.dismiss}>
       <h2><History />복구할 작업이 있습니다</h2>
       <p>원본보다 최근에 저장한 작업을 복사본으로 엽니다.</p>
-      {file.copies.map((copy, i) => <button key={i} disabled={file.busy || file.installing} onClick={() => file.switchTo(copy)}>
-        <span className="truncate">{copy.project.name || '새 캐릭터'}</span>
-        <small>{new Date(copy.modified).toLocaleString('ko-KR')}</small>
-      </button>)}
+      <div className="dialog-body copies">
+        {file.copies.map((copy, i) => <button key={i} disabled={file.busy || file.installing} onClick={() => file.switchTo(copy)}>
+          <span className="truncate">{copy.project.name || '새 캐릭터'}</span>
+          <small>{new Date(copy.modified).toLocaleString('ko-KR')}</small>
+        </button>)}
+      </div>
       <button disabled={file.installing} onClick={file.dismiss}>지금은 열지 않기</button>
     </dialog>
   </>

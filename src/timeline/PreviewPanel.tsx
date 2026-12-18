@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useModal } from '../ui/useModal'
+import { useState } from 'react'
 import { Layers2, Repeat2 } from 'lucide-react'
 import type { Project } from '../project/model'
 import type { Preview } from '../animation/playback'
@@ -6,8 +7,7 @@ import type { Preview } from '../animation/playback'
 export function PreviewPanel({project,preview,endFrame,apply,close}:{
   project:Project, preview:Preview, endFrame:number, apply:(v:Preview)=>void, close:()=>void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { dialog.current?.showModal() },[])
+  const dialog = useModal()
   const [error,report] = useState('')
   const [ghostMode, setGhostMode] = useState(preview.ghostMode)
   function flag(key:'previous'|'next'|'ground'|'feet',title:string) {
@@ -25,7 +25,7 @@ export function PreviewPanel({project,preview,endFrame,apply,close}:{
     </select></label>
   }
 
-  return <dialog className="recovery clip-dialog motion-dialog" ref={dialog} onCancel={close}>
+  return <dialog aria-label="반복 재생과 자세 겹쳐 보기" className="recovery clip-dialog motion-dialog" ref={dialog} onCancel={close}>
     <form onSubmit={e => {
       e.preventDefault()
       const values = new FormData(e.currentTarget)
@@ -41,23 +41,25 @@ export function PreviewPanel({project,preview,endFrame,apply,close}:{
       close()
     }}>
       <h2><Repeat2 />반복 재생</h2>
-      <div className="motion-pair">{field('start','반복 시작',0,endFrame-1)}{field('end','반복 끝',1,endFrame)}</div>
-      <small>끝 프레임 직전에 시작으로 돌아갑니다.</small>
-      <h2><Layers2 />자세 겹쳐 보기</h2>
-      <div className="motion-pair">
-        {flag('previous','이전 자세')}{flag('next','다음 자세')}
-        <label>자세 기준<select name="ghostMode" aria-label="자세 기준" value={ghostMode}
-          onChange={e => setGhostMode(e.target.value as Preview['ghostMode'])}>
-          <option value="interval">고정 간격</option>
-          <option value="keys">키프레임</option>
-        </select></label>
-        {field('gap','자세 간격',1,undefined,ghostMode === 'keys')}{field('opacity','자세 불투명도',1,100)}
-        {flag('ground','바닥선')}{field('groundY','바닥 Y')}
-        {flag('feet','발 위치')}<small>파츠 하단 중앙</small>
-        {foot('leftFoot','왼발')}{foot('rightFoot','오른발')}
+      <div className="dialog-body">
+        <div className="motion-pair">{field('start','반복 시작',0,endFrame-1)}{field('end','반복 끝',1,endFrame)}</div>
+        <small>끝 프레임 직전에 시작으로 돌아갑니다.</small>
+        <h2><Layers2 />자세 겹쳐 보기</h2>
+        <div className="motion-pair">
+          {flag('previous','이전 자세')}{flag('next','다음 자세')}
+          <label>자세 기준<select name="ghostMode" aria-label="자세 기준" value={ghostMode}
+            onChange={e => setGhostMode(e.target.value as Preview['ghostMode'])}>
+            <option value="interval">고정 간격</option>
+            <option value="keys">키프레임</option>
+          </select></label>
+          {field('gap','자세 간격',1,undefined,ghostMode === 'keys')}{field('opacity','자세 불투명도',1,100)}
+          {flag('ground','바닥선')}{field('groundY','바닥 Y')}
+          {flag('feet','발 위치')}<small>파츠 하단 중앙</small>
+          {foot('leftFoot','왼발')}{foot('rightFoot','오른발')}
+        </div>
+        <small>키가 없는 방향은 표시하지 않습니다.</small>
+        <small>간격은 프레임, 불투명도는 %입니다. 출력에는 영향이 없습니다.</small>
       </div>
-      <small>키가 없는 방향은 표시하지 않습니다.</small>
-      <small>간격은 프레임, 불투명도는 %입니다. 출력에는 영향이 없습니다.</small>
       {error && <div role="alert">{error}</div>}
       <div className="clip-actions"><button type="button" onClick={close}>취소</button>
         <button title="미리보기 적용" type="submit">적용</button></div>

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useModal } from '../ui/useModal'
+import { useState, type PointerEvent } from 'react'
 import { Spline } from 'lucide-react'
 import { validCurve } from '../animation/curve'
 import type { Curve } from '../project/model'
@@ -20,8 +21,7 @@ export function CurvePath({curve}:{curve:Curve}) {
 export function CurvePanel({initial,title,scale,apply,close}:{
   initial:Curve, title:string, scale:boolean, apply:(curve:Curve)=>void, close:()=>void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { dialog.current?.showModal() },[])
+  const dialog = useModal()
   const [mode,choose] = useState<Mode>(typeof initial === 'string' ? initial : 'bezier')
   const start = typeof initial === 'string' ? {x1:0.25,y1:0,x2:0.75,y2:1} : initial
   const [points,change] = useState({x1:String(start.x1),x2:String(start.x2),y1:String(start.y1),y2:String(start.y2)})
@@ -46,25 +46,27 @@ export function CurvePanel({initial,title,scale,apply,close}:{
     </>
   }
 
-  return <dialog className="recovery clip-dialog motion-dialog" ref={dialog} onCancel={close}>
+  return <dialog aria-label="구간 곡선" className="recovery clip-dialog motion-dialog" ref={dialog} onCancel={close}>
     <h2><Spline />구간 곡선</h2>
-    <p>{title}</p>
-    <div className="curve-options">
-      {(Object.keys(modes) as Mode[]).map(key => <button key={key} title={modes[key]} aria-pressed={mode === key}
-        onClick={() => choose(key)}>{modes[key]}</button>)}
+    <div className="dialog-body">
+      <p>{title}</p>
+      <div className="curve-options">
+        {(Object.keys(modes) as Mode[]).map(key => <button key={key} title={modes[key]} aria-pressed={mode === key}
+          onClick={() => choose(key)}>{modes[key]}</button>)}
+      </div>
+      <svg viewBox="0 0 320 174" className="curve-graph" aria-label="시간에 따른 변화량">
+        <path d="M18 24H302V150H18Z M160 24V150 M18 87H302" stroke="#303e4d" fill="none"/>
+        <path d="M18 150L302 24" stroke="#647788" strokeDasharray="4 5"/>
+        {valid && <CurvePath curve={curve}/>}
+        {mode === 'bezier' && valid && <>{handle(1,x1,y1)}{handle(2,x2,y2)}</>}
+      </svg>
+      {mode === 'bezier' && <>
+        <div className="motion-pair">{fields.map(key => <label key={key}>{key.toUpperCase()}
+          <input type="number" step="0.01" aria-label={key.toUpperCase()} value={points[key]}
+            onChange={e => change({...points,[key]:e.target.value})} /></label>)}</div>
+        <p role={valid ? undefined : 'alert'}>0 ≤ X1 ≤ X2 ≤ 1 {scale ? ' · 크기의 Y값은 0~1' : ' · 점을 끌거나 숫자를 입력하세요.'}</p>
+      </>}
     </div>
-    <svg viewBox="0 0 320 174" className="curve-graph" aria-label="시간에 따른 변화량">
-      <path d="M18 24H302V150H18Z M160 24V150 M18 87H302" stroke="#303e4d" fill="none"/>
-      <path d="M18 150L302 24" stroke="#647788" strokeDasharray="4 5"/>
-      {valid && <CurvePath curve={curve}/>}
-      {mode === 'bezier' && valid && <>{handle(1,x1,y1)}{handle(2,x2,y2)}</>}
-    </svg>
-    {mode === 'bezier' && <>
-      <div className="motion-pair">{fields.map(key => <label key={key}>{key.toUpperCase()}
-        <input type="number" step="0.01" aria-label={key.toUpperCase()} value={points[key]}
-          onChange={e => change({...points,[key]:e.target.value})} /></label>)}</div>
-      <p role={valid ? undefined : 'alert'}>0 ≤ X1 ≤ X2 ≤ 1 {scale ? ' · 크기의 Y값은 0~1' : ' · 점을 끌거나 숫자를 입력하세요.'}</p>
-    </>}
     <div className="clip-actions"><button title="곡선 취소" onClick={close}>취소</button>
       <button title="곡선 적용" disabled={!valid} onClick={() => apply(curve)}>적용</button></div>
   </dialog>

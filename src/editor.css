@@ -81,7 +81,9 @@ header summary, .example { padding: 7px 11px; font-size: 12px }
 .example { background: var(--raised); border: 1px solid #394352; color: #dfebf4 }
 .example .lucide { color: var(--accent) }
 .shortcuts { position: relative }
-.shortcuts > div { width: 304px; padding: 10px 15px }
+.shortcuts > div { display: flex; flex-direction: column; width: 320px; padding: 12px 16px }
+.shortcut-list { overflow: auto; overscroll-behavior: contain }
+.shortcuts .update-help { flex: none }
 .shortcuts p { display: flex; align-items: center; justify-content: space-between; padding: 5px 0 }
 kbd { color: var(--accent); font: inherit; font-size: 12px }
 aside, .stage, .timeline { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--paper) }

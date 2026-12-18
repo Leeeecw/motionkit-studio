@@ -3,18 +3,39 @@
 .save-state { font-size: 12px; white-space: nowrap; color: var(--muted) }
 .save-state.dirty { color: #ffd39a }
 .file-error {
-  position: absolute; z-index: 10; right: 14px; top: 57px; padding: 9px 13px;
-  max-width: 50vw; border: 1px solid #8e554a; border-radius: 8px; background: #382a2a;
-  color: #ffd2bf; display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere;
+  position: absolute; z-index: 10; right: 16px; top: var(--header-height); padding: 8px 12px;
+  max-width: 50vw; border: 1px solid var(--playhead); border-radius: 5px; background: var(--bg-panel);
+  color: #ffae9e; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere;
 }
+.file-error > span { max-height: 24vh; overflow: auto; user-select: text }
+.file-error button { flex: none }
 .recovery {
-  background: var(--paper); color: inherit; border: 1px solid #394352;
-  border-radius: 12px; width: 390px; padding: 20px; box-shadow: 0 12px 40px #02081188;
+  background: var(--bg-panel); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; width: 464px; padding: 20px; box-shadow: 0 12px 40px #0008;
+  max-height: calc(100dvh - 48px); overflow: hidden; font: inherit; font-size: 13px;
+  white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
 }
-.recovery::backdrop { background: #080e1a99 }
-.recovery h2 { font-size: 15px }
-.recovery h2 svg { color: var(--mint) }
-.recovery p { color: var(--muted); margin: 8px 0 16px }
-.recovery button { width: 100%; margin-top: 4px; padding: 8px 12px }
-.recovery button:not(:last-child) { background: var(--raised); color: var(--mint) }
-.recovery button:hover { background: var(--picked) }
+.recovery[open] { display: flex; flex-direction: column; gap: 12px }
+.recovery::backdrop { background: #08090dcc }
+.recovery .dialog-body { overflow: auto; overscroll-behavior: contain; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) }
+.recovery h2 { font-size: 15px; gap: 8px }
+.recovery h2 svg { color: var(--accent) }
+.recovery p { color: var(--text-muted) }
+.recovery button {
+  flex: none; min-height: 32px; padding: 4px 12px; background: var(--raised);
+  color: var(--text); border: 1px solid var(--border);
+}
+.recovery button:hover:enabled { background: var(--bg-hover) }
+.recovery .copies button { justify-content: space-between }
+.recovery .clip-actions { flex: none; justify-content: end; border-top: 1px solid var(--border); padding-top: 12px; gap: 8px }
+.recovery button.primary, .recovery .clip-actions button:last-child {
+  color: var(--bg-app); background: var(--accent); font-weight: 600; min-width: 80px;
+}
+.recovery button.primary:hover:enabled, .recovery .clip-actions button:last-child:hover:enabled { background: var(--accent-hover) }
+.recovery button:focus-visible { outline-offset: -3px }
+.recovery button.primary:focus-visible, .recovery .clip-actions button:last-child:focus-visible { outline-color: var(--bg-app) }
+.recovery input:not([type=checkbox]), .recovery select {
+  height: 32px; background: var(--bg-input); color: var(--text); border: 1px solid #696e80;
+  border-radius: 5px; padding: 4px 8px; font: inherit; min-width: 0;
+}
+.recovery [role=alert] { color: #ffae9e; font-size: 12px; max-height: 16vh; overflow: auto; user-select: text }

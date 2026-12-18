@@ -22,7 +22,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--mint);
+  color: var(--text);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -63,21 +63,22 @@
 }
 
 .update-actions button {
-  padding: 5px 10px;
+  min-height: 32px;
+  padding: 4px 8px;
   font-size: 12px;
   background: var(--raised);
-  border: 1px solid #394352;
+  border: 1px solid var(--border);
 }
 
 .update-install {
-  background: var(--mint) !important;
-  border-color: var(--mint) !important;
-  color: #0b2722 !important;
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: var(--bg-app) !important;
   font-weight: 600;
 }
 
 .update-install:hover:not(:disabled) {
-  background: #84f0d4 !important;
+  background: var(--accent-hover) !important;
 }
 
 .update-help {
@@ -101,7 +102,7 @@
 .update-auto input {
   width: 14px;
   height: 14px;
-  accent-color: var(--mint);
+  accent-color: var(--accent);
 }
 
 .update-help-row {
@@ -112,7 +113,7 @@
 
 .update-help-row button {
   background: var(--paper);
-  border: 1px solid #394352;
+  border: 1px solid var(--border);
   padding: 5px 9px;
   font-size: 12px;
 }
@@ -123,8 +124,8 @@
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--picked);
-  color: var(--mint);
-  border: 1px solid #356761;
+  color: var(--accent);
+  border: 1px solid var(--accent);
   white-space: nowrap;
 }
 
@@ -141,5 +142,8 @@
   .update-banner { display: none; }
   .update-help-badge { display: inline-flex; }
   .update-help-card { display: flex; }
-  .shortcuts > div { width: 280px; }
 }
+
+.update-notes, .update-error, .update-hold { max-height: 12vh; overflow: auto; user-select: text }
+.update-actions .update-install:focus-visible { outline: 2px solid var(--bg-app); outline-offset: -3px }
+.update-actions .example svg { color: var(--accent) }

@@ -1,3 +1,4 @@
+import { useModal } from '../ui/useModal'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, CopyPlus, Film, Plus, Settings2, Sparkles, Trash2 } from 'lucide-react'
 import { FPS, type Clip, type Project } from '../project/model'
@@ -20,10 +21,9 @@ export function conflictMessage(result:EditResult) {
 function Settings({project,clip,remove,close,apply}: Pick<Props,'project'|'clip'|'apply'> & {
   remove:boolean, close:()=>void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useModal()
   const [error,show] = useState('')
-  useEffect(() => { dialog.current?.showModal() },[])
-  return <dialog className="recovery clip-dialog" ref={dialog} onCancel={close}>
+  return <dialog aria-label={remove ? '동작 삭제' : '동작 설정'} className="recovery clip-dialog" ref={dialog} onCancel={close}>
     <form onSubmit={e => {
       e.preventDefault()
       const fields = new FormData(e.currentTarget)
@@ -40,19 +40,20 @@ function Settings({project,clip,remove,close,apply}: Pick<Props,'project'|'clip'
       apply(next.project)
       close()
     }}>
-      {remove ? <>
-        <h2><Trash2 />동작 삭제</h2>
-        <p>‘{clip.name}’ 동작과 이 동작의 키, 효과 이벤트를 삭제할까요?</p>
-      </> : <>
-        <h2><Settings2 />동작 설정</h2>
-        <label>표시 이름<input aria-label="표시 이름" name="name" defaultValue={clip.name} /></label>
-        <label>게임 이름<input aria-label="게임 이름" name="gameName" defaultValue={clip.gameName} placeholder="선택 사항" /></label>
-        <label><input type="checkbox" name="exportEnabled" defaultChecked={exportEnabled(clip)} />게임 내보내기에 포함</label>
-        <label>종료 프레임<input aria-label="종료 프레임" name="endFrame" type="number" min={1} required defaultValue={clip.endFrame} /></label>
-        <label>길이 변경<select name="mode" aria-label="길이 변경">
-          <option value="trim">끝 여백만 조절</option><option value="stretch">키와 이벤트 비례 조절</option>
-        </select></label>
-      </>}
+      {remove ? <h2><Trash2 />동작 삭제</h2> : <h2><Settings2 />동작 설정</h2>}
+      <div className="dialog-body">
+        {remove ? <>
+          <p>‘{clip.name}’ 동작과 이 동작의 키, 효과 이벤트를 삭제할까요?</p>
+        </> : <>
+          <label>표시 이름<input aria-label="표시 이름" name="name" defaultValue={clip.name} /></label>
+          <label>게임 이름<input aria-label="게임 이름" name="gameName" defaultValue={clip.gameName} placeholder="선택 사항" /></label>
+          <label><input type="checkbox" name="exportEnabled" defaultChecked={exportEnabled(clip)} />게임 내보내기에 포함</label>
+          <label>종료 프레임<input aria-label="종료 프레임" name="endFrame" type="number" min={1} required defaultValue={clip.endFrame} /></label>
+          <label>길이 변경<select name="mode" aria-label="길이 변경">
+            <option value="trim">끝 여백만 조절</option><option value="stretch">키와 이벤트 비례 조절</option>
+          </select></label>
+        </>}
+      </div>
       {error && <div role="alert">{error}</div>}
       <div className="clip-actions">
         <button title="동작 변경 취소" type="button" onClick={close}>취소</button>

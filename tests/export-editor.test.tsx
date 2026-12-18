@@ -31,6 +31,22 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+it('wraps Tab both ways inside export and restores focus after cancel', async () => {
+  const opener = button('내보내기')!
+  await act(async () => { opener.focus() })
+  await click('내보내기')
+  const dialog = host.querySelector('.export-dialog')!
+  const controls = dialog.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled])')
+  const first = controls[0], last = controls[controls.length - 1]
+  await act(async () => { last.focus() })
+  await act(async () => { last.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true})) })
+  expect(document.activeElement === first).toBe(true)
+  await act(async () => { first.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true})) })
+  expect(document.activeElement === last).toBe(true)
+  await act(async () => { dialog.dispatchEvent(new Event('cancel',{cancelable:true})) })
+  expect(document.activeElement === opener).toBe(true)
+})
+
 it('persists game scale, sends native ZIP and PNG jobs without resending unchanged images or marking the project saved', async () => {
   const writes:WriteRequest[] = []
   vi.mocked(invoke).mockImplementation(async (name,args) => {

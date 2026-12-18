@@ -11,16 +11,16 @@
 .lane .event-mark { color: var(--event); height: 14px }
 .lane .event-mark .lucide { width: 13px; height: 13px; stroke-width: 2; fill: var(--bg-input) }
 .lane .event-mark:hover { color: var(--text) }
-.motion-dialog, .clip-picker .clip-dialog { font-size: 13px; white-space: normal; overflow-wrap: anywhere }
-.motion-dialog small { white-space: normal; margin-left: 0; font-size: 11px }
+.motion-dialog small { white-space: normal; margin-left: 0; font-size: 12px }
 .motion-dialog .motion-pair { display: grid; gap: 10px 16px; grid-template-columns: repeat(2,minmax(0,1fr)) }
 .motion-dialog .motion-pair label { gap: 5px; font-size: 12px }
-.motion-dialog .motion-pair input:not([type=checkbox]), .motion-dialog .motion-pair select { width: 0; max-width: 70%; padding: 5px }
+.motion-dialog .motion-pair input:not([type=checkbox]), .motion-dialog .motion-pair select { min-width: 100px; max-width: 64% }
 .motion-dialog input, .motion-dialog select { font-variant-numeric: tabular-nums }
 .motion-dialog .anchor-tools { border-top: 1px solid var(--edge); padding-top: 10px }
-.anchor-tools div, .curve-options { display: flex; gap: 5px }
+.anchor-tools div, .curve-options { display: flex; gap: 8px }
+.motion-dialog :is(.anchor-tools, .curve-options) button { flex: 1 }
 .anchor-tools button, .curve-options button { font-size: 12px; background: var(--raised) }
 .motion-dialog .curve-options button { color: #b7c5d6; padding-inline: 6px }
-.motion-dialog .curve-options button[aria-pressed=true] { background: var(--picked); color: var(--mint); box-shadow: inset 0 -2px var(--mint) }
-.curve-graph { display: block; width: 100%; background: #111820; border-radius: 8px; margin: 12px 0; touch-action: none }
+.motion-dialog .curve-options button[aria-pressed=true] { background: var(--picked); color: var(--text); box-shadow: inset 0 -2px var(--accent) }
+.curve-graph { display: block; width: 100%; background: #111820; border-radius: 8px; max-height: 212px; touch-action: none }
 .curve-graph circle { cursor: grab }

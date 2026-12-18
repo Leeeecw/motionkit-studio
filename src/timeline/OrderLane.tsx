@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type HTMLAttributes } from 'react'
+import { useModal } from '../ui/useModal'
+import { useMemo, useState, type HTMLAttributes } from 'react'
 import { ArrowDown, ArrowUp, Layers3, Lock, Trash2 } from 'lucide-react'
 import { orderAt } from '../animation/slotOrder'
 import type { Clip, Project } from '../project/model'
@@ -12,8 +13,7 @@ interface Props {
 }
 
 function OrderEditor({ project, clip, frame, seek, edit, close }: Props & { close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { dialog.current?.showModal() }, [])
+  const dialog = useModal()
   const baseIds = useMemo(() => project.slots.map(s => s.id), [project.slots])
   const byId = useMemo(() => new Map(project.slots.map(s => [s.id, s])), [project.slots])
   const [draft, setDraft] = useState(() => orderAt(baseIds, clip.drawOrder ?? [], frame).reverse())
@@ -30,48 +30,50 @@ function OrderEditor({ project, clip, frame, seek, edit, close }: Props & { clos
     setDraft(next)
   }
 
-  return <dialog className="recovery clip-dialog motion-dialog" ref={dialog} onCancel={close}>
+  return <dialog aria-label="순서 편집" className="recovery clip-dialog motion-dialog" ref={dialog} onCancel={close}>
     <form onSubmit={e => {
       e.preventDefault()
       setError('')
       if (edit({ type: 'setOrder', frame, ids: [...draft].reverse() }, setError)) close()
     }}>
       <h2><Layers3 />순서 편집 · {frame}프레임</h2>
-      {project.version === 1 && <p className="order-warning">
-        순서 키를 저장하면 구버전에서 열 수 없습니다. 원본을 유지하려면 다른 이름으로 저장하세요.
-      </p>}
-      <div className="order-header"><small>앞 → 뒤</small></div>
-      <div className="order-list">
-        {draft.map((id, i) => {
-          const slot = byId.get(id)
-          if (!slot) return null
-          return <div className="order-row" key={id}>
-            <span className="truncate">{slot.name}</span>
-            {slot.excluded && <small>제외</small>}
-            {slot.locked && <Lock />}
-            <button type="button" title={slot.name + ' 앞으로'} aria-label={slot.name + ' 앞으로'}
-              disabled={slot.locked || i === 0} onClick={() => move(i, -1)}><ArrowUp />앞으로</button>
-            <button type="button" title={slot.name + ' 뒤로'} aria-label={slot.name + ' 뒤로'}
-              disabled={slot.locked || i === draft.length - 1} onClick={() => move(i, 1)}><ArrowDown />뒤로</button>
-          </div>
-        })}
+      <div className="dialog-body">
+        {project.version === 1 && <p className="order-warning">
+          순서 키를 저장하면 구버전에서 열 수 없습니다. 원본을 유지하려면 다른 이름으로 저장하세요.
+        </p>}
+        <div className="order-header"><small>앞 → 뒤</small></div>
+        <div className="order-list">
+          {draft.map((id, i) => {
+            const slot = byId.get(id)
+            if (!slot) return null
+            return <div className="order-row" key={id}>
+              <span className="truncate">{slot.name}</span>
+              {slot.excluded && <small>제외</small>}
+              {slot.locked && <Lock />}
+              <button type="button" title={slot.name + ' 앞으로'} aria-label={slot.name + ' 앞으로'}
+                disabled={slot.locked || i === 0} onClick={() => move(i, -1)}><ArrowUp />앞으로</button>
+              <button type="button" title={slot.name + ' 뒤로'} aria-label={slot.name + ' 뒤로'}
+                disabled={slot.locked || i === draft.length - 1} onClick={() => move(i, 1)}><ArrowDown />뒤로</button>
+            </div>
+          })}
+        </div>
+        {existing && <div className="order-existing">
+          <label>이동 프레임<input type="number" aria-label="이동 프레임" min={0} max={clip.endFrame}
+            value={target} onChange={e => { setError(''); setTarget(e.target.value) }} /></label>
+          <button type="button" title="순서 키 이동" onClick={() => {
+            const to = target === '' ? NaN : Number(target)
+            setError('')
+            if (edit({ type: 'moveOrder', from: frame, frame: to, ids: [...draft].reverse() }, setError)) {
+              seek(to)
+              close()
+            }
+          }}>이동</button>
+          <button type="button" title="순서 키 삭제" onClick={() => {
+            setError('')
+            if (edit({ type: 'removeOrder', frame }, setError)) close()
+          }}><Trash2 />삭제</button>
+        </div>}
       </div>
-      {existing && <div className="order-existing">
-        <label>이동 프레임<input type="number" aria-label="이동 프레임" min={0} max={clip.endFrame}
-          value={target} onChange={e => { setError(''); setTarget(e.target.value) }} /></label>
-        <button type="button" title="순서 키 이동" onClick={() => {
-          const to = target === '' ? NaN : Number(target)
-          setError('')
-          if (edit({ type: 'moveOrder', from: frame, frame: to, ids: [...draft].reverse() }, setError)) {
-            seek(to)
-            close()
-          }
-        }}>이동</button>
-        <button type="button" title="순서 키 삭제" onClick={() => {
-          setError('')
-          if (edit({ type: 'removeOrder', frame }, setError)) close()
-        }}><Trash2 />삭제</button>
-      </div>}
       {error && <div role="alert">{error}</div>}
       <div className="clip-actions">
         <button type="button" title="기본 순서" onClick={() => { setError(''); setDraft([...baseIds].reverse()) }}>기본 순서</button>

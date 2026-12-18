@@ -15,7 +15,7 @@
 .right .pose-fields, .curve-preview { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; padding: 14px 20px; flex: none }
 .right .pose-fields { border-top: 0 }
 .pose-fields h2 .lucide { color: var(--accent) }
-.pose-fields input, .pose-fields select, .clip-dialog input:not([type=checkbox]), .clip-dialog select {
+.pose-fields input, .pose-fields select {
   min-width: 0; flex: 1; font: inherit; font-size: 12px; background: #121821; color: #e3edf8;
   border: 1px solid #363f4c; border-radius: 5px; padding: 4px;
 }
@@ -41,12 +41,11 @@
 }
 .curve-preview button .lucide { color: var(--accent) }
 .pose-tip { padding: 10px; color: #ffd39a; font-size: 12px }
-.clip-dialog form { display: grid; gap: 13px; overflow-wrap: anywhere }
-.clip-dialog label { display: flex; align-items: center; gap: 8px; color: #c8d5e2 }
-.clip-dialog input[type=checkbox] { accent-color: var(--mint) }
-.clip-dialog input:not([type=checkbox]), .clip-dialog select { max-width: 72%; margin-left: auto; padding: 7px }
-.clip-dialog [role=alert], .art-error > span { max-height: 19vh; overflow: auto; color: #ffc6b0; font-size: 12px; user-select: text }
-.clip-dialog .clip-actions button:last-child { color:#132d2b; background:var(--mint) }
+.clip-dialog form { display: contents }
+.clip-dialog label { display: flex; align-items: center; gap: 8px; color: var(--text) }
+.clip-dialog input[type=checkbox] { accent-color: var(--accent) }
+.clip-dialog input:not([type=checkbox]), .clip-dialog select { flex: 1; max-width: 72%; margin-left: auto }
+.art-error > span { max-height: 19vh; overflow: auto; color: #ffc6b0; font-size: 12px; user-select: text }
 .timeline .key-tools { gap: 8px; padding-right: 16px; white-space: nowrap; background: var(--bg-toolbar) }
 .key-tools .readout { margin-inline: 8px; word-spacing: 6px }
 .key-tools .readout b { color: var(--text) }
@@ -124,10 +123,10 @@
 .lane button:hover::before { outline: 2px solid var(--accent) }
 .order-warning { margin: 0; color: #ffd39a; font-size: 12px }
 .order-header { display: flex; justify-content: space-between; color: var(--muted) }
-.order-list { display: grid; gap: 4px; max-height: 42vh; overflow-y: auto }
-.order-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: #141a22; border-radius: 5px }
+.order-list { display: grid; gap: 4px; max-height: min(42vh, 100dvh - 348px); overflow-y: auto }
+.order-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: var(--bg-input); border-radius: 5px }
 .order-row > span { flex: 1; min-width: 0 }
-.order-row button { font-size: 11px; padding: 3px 7px; min-height: 0; background: var(--raised) }
+.clip-dialog .order-row button { font-size: 12px; padding: 4px 8px }
 .order-existing { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--edge); padding-top: 10px }
 .order-existing label { flex: 1; font-size: 12px }
 .order-existing button { font-size: 12px; background: var(--raised) }
