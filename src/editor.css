@@ -85,7 +85,7 @@ header summary, .example { padding: 7px 11px; font-size: 12px }
 .shortcuts p { display: flex; align-items: center; justify-content: space-between; padding: 5px 0 }
 kbd { color: var(--accent); font: inherit; font-size: 12px }
 aside, .stage, .timeline { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--paper) }
-.stage { grid-area: canvas }
+.stage { grid-area: canvas; position: relative }
 .parts { grid-area: parts; border-right: 1px solid var(--edge) }
 .right { grid-area: inspector; overflow: auto; border-left: 1px solid var(--edge) }
 .bar { gap: 8px; padding: 0 15px; height: 44px; flex: none; border-bottom: 1px solid var(--edge) }
@@ -107,17 +107,28 @@ aside, .stage, .timeline { display: flex; flex-direction: column; min-height: 0;
 .properties { display: flex; gap: 5px; margin-top: 13px; font-size: 11px; color: var(--muted) }
 .properties span { display: flex; justify-content: space-between; align-items: center; background: var(--bg-input); padding: 7px; flex: 1; border-radius: var(--control-radius); gap: 4px; white-space: nowrap }
 .properties b { font-size: 12px; color: #deebf5; font-weight: 500 }
-.stage .bar { gap: 2px; background: var(--bg-toolbar) }
-.zoom { min-width: 48px; text-align: center; font-size: 12px; color: #c1cdda }
+.stage-zoom {
+  position: absolute; left: 16px; bottom: 16px; display: flex; align-items: center;
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--control-radius);
+}
+.stage-zoom .lucide { width: 14px; height: 14px }
+.stage-zoom .zoom {
+  appearance: none; width: 50px; height: 29px; padding: 0; border: 0; cursor: pointer;
+  text-align: center; font-size: 12px; color: var(--text); background: var(--bg-panel);
+}
+.stage .art-tip { top: 10px; bottom: auto }
 .viewport {
   flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none;
   background: var(--bg-canvas);
 }
 .viewport:active { cursor: grabbing }
-.grid::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, #9aadc533 0.85px, transparent 1px) center / 22px 22px }
+.viewport.grid {
+  background-image: linear-gradient(#ffffff0a 1px, transparent 1px), linear-gradient(90deg, #ffffff0a 1px, transparent 1px);
+  background-size: 40px 40px; background-position: 1px 20px;
+}
 .surface, .overlay { position: absolute; inset: 0; pointer-events: none }
 .surface canvas { display: block }
-.overlay { stroke: #b3ffeb; stroke-width: 2; filter: drop-shadow(0 1px 2px #061711) }
+.overlay { stroke: #d4d1ed; stroke-width: 2; filter: drop-shadow(0 1px 2px #11131b) }
 .viewport [role="alert"] { position: absolute; inset: 22px; color: #ffc5ad; text-align: center }
 .timeline { grid-area: timeline; border-top: 1px solid var(--bg-app); background: #181d25 }
 .transport { height: 52px; flex: none; gap: 4px; padding-right: 18px; border-bottom: 1px solid var(--edge); color: var(--muted); font-size: 12px; background: var(--paper) }

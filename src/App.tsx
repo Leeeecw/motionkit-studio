@@ -10,6 +10,7 @@ import { EditorHeader } from './ui/EditorHeader'
 import { StatusBar } from './ui/StatusBar'
 import { type Project, type Snapshot, type Transform } from './project/model'
 import { Stage } from './stage/Stage'
+import { StageToolbar, type StageTool } from './stage/StageToolbar'
 import { defaults, frameAt, type Preview } from './animation/playback'
 import { Timeline } from './timeline/Timeline'
 import { ClipPanel, conflictMessage } from './timeline/ClipPanel'
@@ -53,7 +54,7 @@ export default function App() {
   const file = useDocument(next => {
     setExporting(false)
     setHistory(new History(next))
-    setBonesVisible(undefined)
+    resetTools()
     setSetup(false)
     setPending(undefined)
     setSlotId(undefined)
@@ -78,7 +79,23 @@ export default function App() {
   const [bonesVisible, setBonesVisible] = useState<boolean>()
   const [zoom, setZoom] = useState(0)
   const [setup, setSetup] = useState(false)
-  const view = { grid, rig: bonesVisible ?? setup, onZoom: setZoom }
+  const [stageTool, setStageTool] = useState<StageTool>('select')
+  function resetTools() {
+    setBonesVisible(undefined)
+    setStageTool('select')
+  }
+  const rig = bonesVisible ?? setup
+  const view = {
+    grid, rig, onZoom: setZoom, tool: stageTool,
+    locked: pointerDrag || artDrag || artBusy || file.installing,
+    toggleGrid: () => setGrid(!grid),
+    toggleBones: () => { setBonesVisible(!rig); setStageTool('select') },
+    choose(next: StageTool) {
+      setStageTool(next)
+      if (next !== 'pan') setBonesVisible(true)
+      setTool(null)
+    },
+  }
   const [clipId, setClipId] = useState(project.clips[0].id)
   const clip = project.clips.find(c => c.id === clipId)!
   const [frame, setFrame] = useState(0)
@@ -119,7 +136,7 @@ export default function App() {
     setPlay(null)
     setTool(null)
     setArtError('')
-    setBonesVisible(undefined)
+    resetTools()
     setSetup(!setup)
   }
 
@@ -138,7 +155,7 @@ export default function App() {
       if (edit.type === 'bind') setSlotId(edit.id)
       if (result.affected.length) {
         setTool(null)
-        setBonesVisible(undefined)
+        resetTools()
         setSetup(true)
         setPending(result)
       } else {
@@ -339,7 +356,6 @@ export default function App() {
 
   return <main className={'editor' + (setup ? pending ? ' rig-comparing' : ' rig-editing' : '')}>
     <EditorHeader {...{ file, setup, switchMode, undo, redo, view, rigDragging }}
-      toggleGrid={() => setGrid(!grid)} toggleBones={() => setBonesVisible(!view.rig)}
       rename={name => commit({ ...snapshot, project: { ...project, name } })}
       openExport={() => { setPlay(null); setMissing(undefined); setExporting(true) }}>
       {shortcuts}
@@ -351,7 +367,7 @@ export default function App() {
       navigate={issue => {
         setExporting(false)
         seek(0)
-        setBonesVisible(undefined)
+        resetTools()
         setSetup(!!issue.slotId)
         if (issue.missing) setMissing({id:issue.missing,base:snapshot})
         if (issue.clipId) choose(issue.clipId)
@@ -361,7 +377,7 @@ export default function App() {
     {missing?.base === snapshot && !pending && !manual && <MissingPreset id={missing.id} project={project}
       dismiss={() => setMissing(undefined)} apply={(next,slot) => {
         setMissing(undefined)
-        setBonesVisible(undefined)
+        resetTools()
         setSetup(!!slot)
         if (!slot) return applyClips(next)
         commit({...snapshot,project:next})
@@ -374,6 +390,8 @@ export default function App() {
       edit={editRig} cancel={() => setPending(undefined)} apply={() => pending && applyRig(pending.next)}
       report={setArtError} /> : <>
     <PartsPanel key={project.id} {...{ art, selected, select, switchMode }} manual={!!manual} />
+    <StageToolbar view={view} canSelect={!manual} painting={!!tool}
+      canTransform={canPose && !bone.hidden} canScale={canPose} />
     <Stage {...{ snapshot, pose, selected, frame, art }} clipId={stageClip} guides={tool ? undefined : preview}
       select={manual ? undefined : select} view={view}
       controls={canPose ? {bone,pose:base,preview:values => transform(values,true),change:transform,report:setArtError} : undefined} />

@@ -15,13 +15,11 @@ interface Props {
   redo?: () => void
   openExport: () => void
   view: StageView
-  toggleGrid: () => void
-  toggleBones: () => void
   children: ReactNode
 }
 
 export function EditorHeader({ file, setup, rigDragging, switchMode, rename, undo, redo, openExport,
-  view, toggleGrid, toggleBones, children }: Props) {
+  view, children }: Props) {
   const locked = !!file.draft || file.installing || rigDragging
   function historyActions(menu: boolean) {
     return <>
@@ -29,14 +27,6 @@ export function EditorHeader({ file, setup, rigDragging, switchMode, rename, und
         disabled={locked || !undo} onClick={undo}><Undo2 />{menu && '실행 취소'}</ToolButton>
       <ToolButton label="다시 실행" title={menu ? 'Ctrl+Y' : '다시 실행 (Ctrl+Y)'}
         disabled={locked || !redo} onClick={redo}><Redo2 />{menu && '다시 실행'}</ToolButton>
-    </>
-  }
-  function viewActions(menu: boolean) {
-    return <>
-      <ToolButton label="뼈대 표시" title={menu ? '선택한 뼈 이동과 회전' : '뼈대 표시 · 선택한 뼈 이동과 회전'}
-        aria-pressed={view.rig} disabled={rigDragging} onClick={toggleBones}><Bone /><span>뼈대</span></ToolButton>
-      <ToolButton label="격자 표시" title={menu ? '격자 켜기 또는 끄기' : '격자 표시'}
-        aria-pressed={view.grid} onClick={toggleGrid}><Grid2X2 /><span>격자</span></ToolButton>
     </>
   }
   return <>
@@ -66,7 +56,12 @@ export function EditorHeader({ file, setup, rigDragging, switchMode, rename, und
         </details>
         <details className="command-menu">
           <summary>보기</summary>
-          <nav aria-label="보기">{viewActions(true)}</nav>
+          <nav aria-label="보기">
+            <ToolButton label="뼈대 표시" title="선택한 뼈 이동과 회전" aria-pressed={view.rig}
+              disabled={view.locked} onClick={view.toggleBones}><Bone />뼈대</ToolButton>
+            <ToolButton label="격자 표시" title="격자 켜기 또는 끄기" aria-pressed={view.grid}
+              disabled={view.locked} onClick={view.toggleGrid}><Grid2X2 />격자</ToolButton>
+          </nav>
         </details>
         <UpdatePanel file={file}>{children}</UpdatePanel>
       </div>
@@ -86,6 +81,5 @@ export function EditorHeader({ file, setup, rigDragging, switchMode, rename, und
       <ToolButton className="export-open" label="내보내기" title="내보내기 · PNG와 Spine ZIP"
         disabled={file.busy || file.installing} onClick={openExport}><Download />내보내기</ToolButton>
     </header>
-    <div className="editor-tools" role="group" aria-label="편집 도구">{viewActions(false)}</div>
   </>
 }

@@ -17,7 +17,7 @@ export function TransformFields({ value, disabled, change, pivot }: {
     }
     return <label>{label}
       <input type="number" step={channel.startsWith('s') ? 0.01 : 1} disabled={disabled}
-        aria-label={label} key={n} defaultValue={n} onBlur={e => apply(e.currentTarget)}
+        aria-label={label} data-channel={channel} key={n} defaultValue={n} onBlur={e => apply(e.currentTarget)}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing) return
           if (e.key === 'Enter') apply(e.currentTarget)
@@ -40,7 +40,8 @@ export interface Manipulator {
   report: (message: string) => void
 }
 
-export function Handles({ controls, x, y, scale, pose }: {
+export function Handles({ controls, x, y, scale, pose, tool }: {
+  tool: 'select' | 'move' | 'rotate'
   controls: Manipulator, pose: Pose, x: number, y: number, scale: number
 }) {
   const { bone, preview, change, pivot } = controls
@@ -92,14 +93,14 @@ export function Handles({ controls, x, y, scale, pose }: {
   }
   if (bone.hidden || bone.locked) return null
   return <g className="rig-handles">
-    {!pivot && <>
+    {!pivot && tool !== 'move' && <>
       <line x1={cx} y1={cy} x2={rx} y2={ry} />
       <circle className="rotate" cx={rx} cy={ry} r={8} {...events} onPointerDown={e => start(e,'rotate')}>
         <title>회전</title>
       </circle>
     </>}
-    <circle cx={cx} cy={cy} r={9} {...events} onPointerDown={e => start(e,'move')}>
+    {tool !== 'rotate' && <circle cx={cx} cy={cy} r={9} {...events} onPointerDown={e => start(e,'move')}>
       <title>{pivot ? '중심점 이동' : '뼈 이동'}</title>
-    </circle>
+    </circle>}
   </g>
 }

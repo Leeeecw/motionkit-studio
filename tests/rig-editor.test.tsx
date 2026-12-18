@@ -56,6 +56,9 @@ it('separates setup from playback, compares changes, cancels, commits and undoes
     await pointer(handle,'pointerdown',10)
     await pointer(handle,'pointermove',12)
     expect(x().value).not.toBe('5')
+    for (const title of ['회전 도구','새 뼈 이름 입력','중심점 도구','화면 맞춤']) {
+      expect(host.querySelector<HTMLButtonElement>(`button[title="${title}"]`)?.disabled,title).toBe(true)
+    }
     await pointer(handle,'pointercancel',12)
     expect(x().value).toBe('5')
     await pointer(handle,'pointerdown',10)
@@ -64,6 +67,10 @@ it('separates setup from playback, compares changes, cancels, commits and undoes
     await click('애니메이션')
     await click('다음 프레임')
     await click('뼈대 설정')
+    await click('중심점 도구')
+    expect(host.querySelector('.rig-handles .rotate')).toBeNull()
+    expect(host.querySelector('[aria-label="중심 X"]')).toBeTruthy()
+    await click('선택 도구')
     expect(x().value).toBe('5')
     await change('15')
     expect(host.querySelector('[aria-label="영향받는 동작"]')?.textContent).toContain('기본 공격')
@@ -84,9 +91,13 @@ it('separates setup from playback, compares changes, cancels, commits and undoes
     expect(host.querySelector('.readout b')?.textContent).toBe('1')
     expect(host.querySelector<HTMLButtonElement>('[title="파츠 이동"]')?.disabled).toBe(true)
     await click('뼈대 설정')
+    await click('새 뼈 이름 입력')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('새 뼈 이름')
     await click('뼈 추가')
     const bind = () => host.querySelector<HTMLSelectElement>('select[aria-label="연결 뼈"]')!
     await click('슬롯 선택 · 머리')
+    await click('연결 뼈 선택')
+    expect(document.activeElement).toBe(bind())
     const id = bind().options[bind().length-1].value
     await act(async () => {
       bind().value = id

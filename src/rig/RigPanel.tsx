@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { StageToolbar } from '../stage/StageToolbar'
 import { ArrowDown, ArrowUp, Bone, Check, Crosshair, Eye, EyeOff, Image, Layers3, Lock,
   Move, Plus, Sparkles, Unlock } from 'lucide-react'
 import { BoneTree, LayerSearch, LayerStatus, orderBones } from '../ui/BoneTree'
@@ -29,6 +30,8 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
   const [query, setQuery] = useState('')
   const [name, setName] = useState('')
   const [pivot, setPivot] = useState(false)
+  const newName = useRef<HTMLInputElement>(null)
+  const binding = useRef<HTMLSelectElement>(null)
   const [comparison, compare] = useState<Comparison>()
   const [draft, preview] = useState<{ base: Snapshot, next: Snapshot }>()
   const first = pending?.affected[0]
@@ -79,7 +82,7 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
         setName('')
         setQuery('')
       }}>
-        <input placeholder="새 뼈 이름" aria-label="새 뼈 이름" value={name} onChange={e => setName(e.target.value)} />
+        <input ref={newName} placeholder="새 뼈 이름" aria-label="새 뼈 이름" value={name} onChange={e => setName(e.target.value)} />
         <button title="뼈 추가"><Plus />추가</button>
       </form>
       <BoneTree {...{ ordered, selected, select, query }} />
@@ -94,6 +97,11 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
       </div>
     </aside>
 
+    <StageToolbar view={stageView} canSelect={!blocked} canTransform={!blocked && !!bone && !bone.locked && !bone.hidden}
+      canScale={!blocked && !!bone && !bone.locked} setup={pending ? undefined : {
+        pivot, setPivot, add: () => newName.current?.focus(),
+        bind: slot && !slot.locked ? () => binding.current?.focus() : undefined,
+      }} />
     <Stage snapshot={current} camera={snapshot} pose={pose} selected={selected} view={stageView} controls={controls}
       clipId={view.clipId} frame={view.frame} select={blocked ? undefined : select} />
 
@@ -112,8 +120,8 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
             {ordered.filter(b => b.id !== selected).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select></label>
           <div className="rig-modes">
-            <button aria-pressed={!pivot} onClick={() => setPivot(false)}><Move />변형</button>
-            <button aria-pressed={pivot} onClick={() => setPivot(true)}><Crosshair />중심점</button>
+            <button aria-pressed={!pivot} onClick={() => { stageView.choose('select'); setPivot(false) }}><Move />변형</button>
+            <button aria-pressed={pivot} onClick={() => { stageView.choose('select'); setPivot(true) }}><Crosshair />중심점</button>
           </div>
           <TransformFields key={selected + pivot} value={bone} pivot={pivot} disabled={bone.locked || blocked}
             change={values => edit(change(values))} />
@@ -127,7 +135,7 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
             onClick={() => edit({type:'hide',target:'slot',id:slot.id})}>{slot.hidden ? <EyeOff /> : <Eye />}</button>
         </div>
         <section>
-          <label>연결 뼈<select aria-label="연결 뼈" value={slot.boneId} disabled={slot.locked}
+          <label>연결 뼈<select ref={binding} aria-label="연결 뼈" value={slot.boneId} disabled={slot.locked}
             onChange={e => edit({type:'bind',id:slot.id,boneId:e.target.value})}>
             {!byId.has(slot.boneId) && <option value={slot.boneId} disabled>연결할 뼈 선택</option>}
             {bones.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}

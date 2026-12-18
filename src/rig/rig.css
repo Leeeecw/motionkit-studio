@@ -37,6 +37,6 @@
 .rig-clips > * { white-space: nowrap; flex-shrink: 0; max-width: 240px }
 .rig-clips strong { color: var(--mint); margin-right: 15px }
 .rig-pick, .rig-handles circle { cursor: pointer; pointer-events: all }
-.rig-handles circle { cursor: move; fill: var(--mint); stroke: #113d3a }
-.rig-handles .rotate { cursor: crosshair; fill: #ffc17d; stroke: #4a301c }
+.rig-handles circle { cursor: move; fill: var(--accent); stroke: var(--bg-app) }
+.rig-handles .rotate { cursor: crosshair; fill: var(--keyframe); stroke: var(--bg-app) }
 .rig-handles circle:hover, .rig-pick:hover { stroke: white; stroke-width: 3 }

@@ -45,6 +45,31 @@ const enter = (label:string, value:string) => act(async () => {
   el.dispatchEvent(new KeyboardEvent('keydown',{code:'Enter', key:'Enter', bubbles:true}))
 })
 const frame = () => document.querySelector('.readout b')?.textContent
+it('changes stage tools and absolute scale without replacing the canvas', () => editor(async () => {
+  const canvas = document.querySelector('.surface canvas')
+  expect(canvas).toBeTruthy()
+  await click('위치 도구')
+  expect(document.querySelector('.rig-handles circle')).toBeTruthy()
+  expect(document.querySelector('.rig-handles .rotate')).toBeNull()
+  await click('회전 도구')
+  expect(document.querySelector('.rig-handles .rotate')).toBeTruthy()
+  await click('화면 이동')
+  expect(document.querySelector('.rig-handles, .rig-pick')).toBeNull()
+  await click('선택 도구')
+  expect(document.querySelector('.rig-pick')).toBeTruthy()
+  await click('크기 입력')
+  expect(document.activeElement).toBe(field('크기 X'))
+  const zoom = document.querySelector<HTMLSelectElement>('select[aria-label="확대율"]')!
+  expect(zoom.closest('.viewport')).toBeNull()
+  for (const percent of [50,100,200]) {
+    await act(async () => {
+      zoom.value = String(percent)
+      zoom.dispatchEvent(new Event('change',{bubbles:true}))
+    })
+    expect(document.querySelector('.status-bar')?.textContent).toContain(percent + '%')
+  }
+  expect(document.querySelector('.surface canvas')).toBe(canvas)
+}))
 const goto = async (target:number) => {
   const lane = document.querySelector<HTMLDivElement>('.ruler .lane')!
   const end = Number(document.querySelector('.readout')?.textContent?.match(/\/\s*(\d+)/)?.[1])

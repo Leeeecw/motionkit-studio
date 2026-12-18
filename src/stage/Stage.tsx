@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Maximize, Minus, Monitor, Plus } from 'lucide-react'
+import { Maximize, Minus, Plus } from 'lucide-react'
+import type { StageTool } from './StageToolbar'
 import { autoDetectRenderer, Container, Matrix, Sprite, Texture, type Renderer } from 'pixi.js'
 // Use Pixi's CSP-safe implementations instead of runtime shader JS generation.
 import 'pixi.js/unsafe-eval'
@@ -13,6 +14,11 @@ import { Handles, type Manipulator } from '../rig/TransformControls'
 import { clipBounds } from './preview'
 
 export interface StageView {
+  locked: boolean
+  tool: StageTool
+  choose: (tool: StageTool) => void
+  toggleGrid: () => void
+  toggleBones: () => void
   grid: boolean
   rig: boolean
   onZoom: (percent: number) => void
@@ -128,7 +134,7 @@ function useTextures({ assets, masks, project: { slots } }: Snapshot) {
 }
 
 export function Stage({ snapshot, pose: original, clipId = null, selected, frame = 0, art, guides,
-  view: { grid, rig, onZoom }, select, controls, camera = snapshot }: StageProps) {
+  view: { grid, rig, onZoom, tool, locked }, select, controls, camera = snapshot }: StageProps) {
   const { project } = snapshot
   const clip = project.clips.find(c => c.id === clipId)
   const [draft, preview] = useState<Snapshot>()
@@ -148,8 +154,12 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
     direction, group:new Container(), sprites:new Map<string,Sprite>(),
   })),[])
   const { width, height } = size
-  const scale = Math.min(width / bounds.width, height / bounds.height) * 0.88 * zoom
-  useLayoutEffect(() => onZoom(Math.round(scale * 100)), [onZoom, scale])
+  const fitScale = Math.min(width / bounds.width, height / bounds.height) * 0.88
+  const scale = fitScale * zoom
+  const percent = Math.round(scale * 100)
+  const presets = [50, 100, 200]
+  const pick = !art?.tool && tool !== 'pan' ? select : undefined
+  useLayoutEffect(() => onZoom(percent), [onZoom, percent])
   const x = width / 2 - (bounds.x + bounds.width / 2) * scale + pan.x
   const y = height / 2 - (bounds.y + bounds.height / 2) * scale + pan.y
   function fit() {
@@ -258,16 +268,8 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
   }, [renderer, scene, textures, project, pose, scale, x, y, frame, clip, guides, layers, keyFrames, baseOrder])
 
   return <section className="stage" aria-label="미리보기">
-    <div className="bar">
-      <h2><Monitor />미리보기</h2>
-      <span className="grow" />
-      <button title="축소" onClick={() => magnify(0.8)}><Minus /></button>
-      <span className="zoom number">{Math.round(scale * 100)}%</span>
-      <button title="확대" onClick={() => magnify(1.25)}><Plus /></button>
-      <button title="화면 맞춤" onClick={fit}><Maximize /></button>
-    </div>
     <div className={'viewport' + (grid ? ' grid' : '')}
-      onWheel={e => magnify(e.deltaY < 0 ? 1.1 : 1 / 1.1)}
+      onWheel={e => { if (!locked) magnify(e.deltaY < 0 ? 1.1 : 1 / 1.1) }}
       onPointerDown={e => { if (!art?.tool) e.currentTarget.setPointerCapture(e.pointerId) }}
       onPointerMove={e => {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -306,20 +308,30 @@ export function Stage({ snapshot, pose: original, clipId = null, selected, frame
           return <g key={b.id}>
             {p && <line x1={x + p.tx * scale} y1={y + p.ty * scale} x2={cx} y2={cy} />}
             <circle cx={cx} cy={cy} r={selected === b.id ? 6 : 4}
-              className={select && !art?.tool ? 'rig-pick' : undefined}
+              className={pick ? 'rig-pick' : undefined}
               onPointerDown={e => {
-                if (e.button !== 0 || !select || art?.tool) return
+                if (e.button !== 0 || !pick) return
                 e.stopPropagation()
-                select(b.id)
+                pick(b.id)
               }}
-              fill={selected === b.id ? 'var(--mint)' : '#20323b'}><title>{b.name}</title></circle>
+              fill={selected === b.id ? 'var(--accent)' : 'var(--bg-panel)'}><title>{b.name}</title></circle>
           </g>
         })}
-        {controls && <Handles key={controls.bone.id + !!controls.pivot}
-          {...{ controls, x, y, scale, pose }} />}
+        {controls && tool !== 'pan' && <Handles key={controls.bone.id + !!controls.pivot}
+          {...{ controls, x, y, scale, pose, tool }} />}
       </svg>}
       {art && <ArtOverlay art={art} pose={pose} x={x} y={y} scale={scale} preview={preview} />}
       {(failure || error) && <p role="alert">{failure || error}</p>}
+    </div>
+    <div className="stage-zoom" role="group" aria-label="화면 확대 및 축소">
+      <button title="축소" disabled={locked} onClick={() => magnify(0.8)}><Minus /></button>
+      <select className="zoom number" aria-label="확대율" disabled={locked} value={percent}
+        onChange={e => setZoom(Number(e.target.value) / 100 / fitScale)}>
+        {!presets.includes(percent) && <option disabled value={percent}>{percent}%</option>}
+        {presets.map(n => <option key={n} value={n}>{n}%</option>)}
+      </select>
+      <button title="확대" disabled={locked} onClick={() => magnify(1.25)}><Plus /></button>
+      <button title="화면 맞춤" disabled={locked} onClick={fit}><Maximize /></button>
     </div>
   </section>
 }
