@@ -92,6 +92,29 @@ it('locks mode and history through a rig handle drag until cancel or release', a
   expect(disabled()).toEqual([false, false, false])
 })
 
+it('cancels a live rig handle preview on window blur before pointer release', async () => {
+  await act(async () => root.render(<App />))
+  await act(async () => button('뼈대 설정').click())
+  const handle = host.querySelector('.rig-handles circle:last-child')!
+  const settings = host.querySelector('.rig-settings')!
+  const initialX = handle.getAttribute('cx')
+  const pointer = (type: string, clientX: number) => act(async () => {
+    handle.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX, clientY: 10 }))
+  })
+  await pointer('pointerdown', 10)
+  await pointer('pointermove', 12)
+  expect(handle.getAttribute('cx')).not.toBe(initialX)
+  expect(settings.hasAttribute('inert')).toBe(true)
+  expect(button('애니메이션').disabled).toBe(true)
+  await act(async () => window.dispatchEvent(new Event('blur')))
+  expect(button('애니메이션').disabled).toBe(false)
+  expect(settings.hasAttribute('inert')).toBe(false)
+  expect(handle.getAttribute('cx')).toBe(initialX)
+  await pointer('pointerup', 12)
+  expect(button('변경 취소')).toBeNull()
+  expect(handle.getAttribute('cx')).toBe(initialX)
+})
+
 it('keeps one mode switch and save action across animation, setup and comparison', async () => {
   await act(async () => root.render(<App />))
   expect(host.querySelectorAll('button[title="뼈대 설정"]')).toHaveLength(1)

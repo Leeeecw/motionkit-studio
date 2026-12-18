@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, type PointerEvent } from 'react'
 import type { Pose, Point } from '../animation/pose'
 import type { Bone, Channel, Transform } from '../project/model'
 import { dragTransform } from './edit'
@@ -64,6 +64,11 @@ export function Handles({ controls, x, y, scale, pose }: {
     drag.current = null
     preview()
   }
+  const onBlur = useEffectEvent(cancel)
+  useEffect(() => {
+    window.addEventListener('blur', onBlur)
+    return () => window.removeEventListener('blur', onBlur)
+  }, [])
   function trace(e: PointerEvent<SVGCircleElement>, finish = false) {
     const current = drag.current
     if (!current || current.pointer !== e.pointerId) return
