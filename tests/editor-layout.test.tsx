@@ -59,7 +59,10 @@ it('reveals matching bones with ancestors and restores folds without undo entrie
   expect(button('실행 취소').disabled).toBe(true)
 })
 
-it('keeps separate slot selections when two parts share a bone', async () => {
+it.each([
+  ['track name', '[data-track="body.r"] > button'],
+  ['transform key', '[data-track="body.r"] button[data-frame="30"]'],
+])('keeps the selected part when clicking its shared bone’s %s', async (_, target) => {
   await act(async () => root.render(<App />))
   const click = (title: string) => act(async () => button(title).click())
   await click('파츠 선택 · 오른팔')
@@ -72,12 +75,24 @@ it('keeps separate slot selections when two parts share a bone', async () => {
   })
   await click('변경 적용')
   await click('애니메이션')
-  for (const part of ['몸통', '오른팔']) {
-    await click('파츠 선택 · ' + part)
-    expect(button('파츠 선택 · ' + part).getAttribute('aria-pressed')).toBe('true')
-    expect(host.querySelectorAll('.parts .list [aria-pressed="true"]')).toHaveLength(1)
-    expect(host.querySelector<HTMLSelectElement>('[aria-label="애니메이션 뼈"]')!.value).toBe('body')
+  function expectPart(bone: string, part: string) {
+    expect(host.querySelector<HTMLSelectElement>('[aria-label="애니메이션 뼈"]')!.value).toBe(bone)
+    const rows = host.querySelectorAll('.parts .list [aria-pressed="true"]')
+    expect(Array.from(rows, row => row.textContent)).toEqual([part])
+    expect(host.querySelector('.part-actions strong')?.textContent).toBe(part)
   }
+  // In project order part_armB precedes part_body, the reverse of the visible list.
+  await click('파츠 선택 · 몸통')
+  expectPart('body', '몸통')
+  await act(async () => host.querySelector<HTMLButtonElement>(target)!.click())
+  expectPart('body', '몸통')
+  await click('파츠 선택 · 오른팔')
+  expectPart('body', '오른팔')
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-track="head.r"] > button')!.click())
+  expectPart('head', '머리')
+  await click('오른팔 · 회전 · 0프레임')
+  expect(host.querySelector('.parts .list [aria-pressed="true"]')).toBeNull()
+  expect(button('파츠 그림 교체').disabled).toBe(true)
 })
 
 it('offers ordinary Save in File and directly in the header', async () => {

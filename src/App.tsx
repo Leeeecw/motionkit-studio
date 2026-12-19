@@ -143,8 +143,11 @@ export default function App() {
     setSlotId(part)
   }
 
-  function select(id: string, part?: string) {
+  function select(id: string, part?: string, target = project) {
     if (manual) return
+    if (part === undefined && id === selected) {
+      part = target.slots.find(s => s.id === slotId && s.boneId === id)?.id
+    }
     selectBone(id, part)
     setDrag(undefined)
     setTool(null)
@@ -197,7 +200,8 @@ export default function App() {
     setClipId(clip.id)
     setFrame(Math.min(frame, clip.endFrame))
     const bound = next.project.slots.find(s => s.id === slotId)
-    select(bound?.boneId ?? (next.project.bones.some(b => b.id === selected) ? selected : next.project.bones.at(-1)?.id ?? ''), bound?.id)
+    const id = bound?.boneId ?? (next.project.bones.some(b => b.id === selected) ? selected : next.project.bones.at(-1)?.id ?? '')
+    select(id, bound?.id, next.project)
     file.commit(next)
   }
   const rigDragging = setup && pointerDrag
