@@ -18,6 +18,7 @@ import { ClipPanel, conflictMessage } from './timeline/ClipPanel'
 import { editClip, type ClipEdit } from './timeline/edit'
 import { Inspector } from './ui/Inspector'
 import { RigPanel } from './rig/RigPanel'
+import type { TransformEditor, TransformResult } from './rig/TransformControls'
 import { previewRig, type RigEdit, type RigPreview } from './rig/edit'
 
 const shortcuts = <>
@@ -51,6 +52,12 @@ export default function App() {
   const [textInput, setTextInput] = useState(false)
   const [pointerDrag, setPointerDrag] = useState(false)
   const pointers = useRef(new Set<number>())
+  const fieldRef = useRef<TransformEditor>(null)
+  function prepareSave() {
+    if (composing) return false
+    const result = fieldRef.current?.apply() ?? 'unchanged'
+    return result === 'unchanged' || result === 'committed'
+  }
   const blocked = exporting || !!drag || artBusy || artDrag || composing || textInput || pointerDrag
   const file = useDocument(next => {
     setExporting(false)
@@ -68,7 +75,7 @@ export default function App() {
     setOptions(defaults)
     setRange(undefined)
     setFrame(0)
-  }, manual ? 'pose' : pending ? 'rig' : undefined, blocked)
+  }, manual ? 'pose' : pending ? 'rig' : undefined, blocked, prepareSave)
   const { snapshot } = file
   const [history, setHistory] = useState(() => new History(snapshot))
   const [tool, setTool] = useState<Artwork['tool']>(null)
@@ -122,8 +129,9 @@ export default function App() {
   const slot = parts.find(s => s.id === slotId) ?? parts.find(s => s.boneId === selected)
 
   function commit(next: Snapshot) {
-    if (history.current !== snapshot) return
-    if (file.commit(next)) history.commit(next)
+    if (history.current !== snapshot || !file.commit(next)) return false
+    history.commit(next)
+    return true
   }
 
   function selectBone(id: string, part?: string) {
@@ -156,8 +164,8 @@ export default function App() {
     if (bound) select(bound.boneId, bound.id)
   }
 
-  function editRig(edit: RigEdit) {
-    if (pending || history.current !== snapshot) return
+  function editRig(edit: RigEdit): TransformResult {
+    if (pending || history.current !== snapshot) return 'error'
     setArtError('')
     try {
       const result = previewRig(snapshot, edit)
@@ -167,13 +175,16 @@ export default function App() {
         resetTools()
         setSetup(true)
         setPending(result)
-      } else {
-        commit(result.next)
-        if (edit.type === 'create') select(result.next.project.bones.at(-1)!.id)
-        if (edit.type === 'bind') select(edit.boneId, edit.id)
+        return 'draft'
       }
+      if (result.next === snapshot) return 'unchanged'
+      if (!commit(result.next)) return 'error'
+      if (edit.type === 'create') select(result.next.project.bones.at(-1)!.id)
+      if (edit.type === 'bind') select(edit.boneId, edit.id)
+      return 'committed'
     } catch (e) {
       setArtError(String(e))
+      return 'error'
     }
   }
 
@@ -240,8 +251,7 @@ export default function App() {
     setClipId(current.id)
     seek(current.id === clipId ? Math.min(current.endFrame,frame) : 0)
     setArtError('')
-    commit({...snapshot,project:next})
-    return current
+    return commit({...snapshot,project:next}) ? current : undefined
   }
 
   function edit(action: ClipEdit, onError?: (message: string) => void) {
@@ -256,14 +266,21 @@ export default function App() {
     return applyClips(result.project)
   }
 
-  function transform(values?:Partial<Transform>, preview = false) {
-    if (!values || !canPose) return setDrag(undefined)
+  function transform(values?:Partial<Transform>, preview = false): TransformResult {
+    if (!values || !canPose) {
+      setDrag(undefined)
+      return values ? 'error' : 'unchanged'
+    }
     const result = editClip(manual ?? project,clipId,{type:'record',frame,boneId:selected,values})
-    if (result.error) return setArtError(conflictMessage(result))
+    if (result.error) {
+      setArtError(conflictMessage(result))
+      return 'error'
+    }
     setArtError('')
     if (preview) setDrag({base,pose:sample(result.project,clipId,frame)})
-    else if (auto) applyClips(result.project)
+    else if (auto) return applyClips(result.project) ? 'committed' : 'error'
     else setManual(result.project)
+    return 'draft'
   }
 
   function finishPose(record:boolean) {
@@ -393,7 +410,7 @@ export default function App() {
     {artError && <div role="alert" className="art-error"><span>{artError}</span>
       <button title="닫기" onClick={() => setArtError('')}><X /></button>
     </div>}
-    {setup ? <RigPanel {...{snapshot,selected,slotId,select,view,pending}}
+    {setup ? <RigPanel {...{snapshot,selected,slotId,select,view,pending,fieldRef}}
       statusBar={comparison => <StatusBar file={file} clip={comparison ?? clip} zoom={zoom} />}
       edit={editRig} cancel={() => setPending(undefined)} apply={() => pending && applyRig(pending.next)}
       report={setArtError} /> : <>
@@ -404,7 +421,7 @@ export default function App() {
     <Stage {...{ snapshot, pose, selected, frame, art }} clipId={stageClip} guides={tool ? undefined : preview}
       select={manual ? undefined : select} view={view}
       controls={canPose ? {bone,pose:base,preview:values => transform(values,true),change:transform,report:setArtError} : undefined} />
-    {bone ? <Inspector {...{project,selected,select,auto,setAuto,canPose,transform}}
+    {bone ? <Inspector key={file.session} {...{project,selected,select,auto,setAuto,canPose,transform,fieldRef}}
       manual={!!manual} installing={file.installing} value={pose.bones[selected].local}
       cancel={() => finishPose(false)} record={() => manual ? finishPose(true)
         : edit({type:'record',frame,boneId:selected,values:base.bones[selected].local})}>

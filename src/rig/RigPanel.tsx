@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { StageToolbar } from '../stage/StageToolbar'
 import { ArrowDown, ArrowUp, Bone, Check, Crosshair, Eye, EyeOff, Image, Layers3, Lock,
   Move, Plus, Sparkles, Unlock } from 'lucide-react'
@@ -7,7 +7,7 @@ import { sample } from '../animation/pose'
 import type { Clip, Snapshot, Transform } from '../project/model'
 import { Stage, type StageView } from '../stage/Stage'
 import { draftRig, type RigEdit, type RigPreview } from './edit'
-import { TransformFields } from './TransformControls'
+import { TransformFields, type TransformEditor, type TransformResult } from './TransformControls'
 import './rig.css'
 
 interface Props {
@@ -16,7 +16,8 @@ interface Props {
   slotId?: string
   select: (id: string, slotId?: string) => void
   view: StageView
-  edit: (edit: RigEdit) => void
+  fieldRef: Ref<TransformEditor>
+  edit: (edit: RigEdit) => TransformResult
   pending?: RigPreview
   statusBar: (clip?: Clip) => ReactNode
   cancel: () => void
@@ -26,7 +27,7 @@ interface Props {
 
 interface Comparison { pending?: RigPreview, clipId: string | null, frame: number, after: boolean }
 
-export function RigPanel({ snapshot, selected, slotId, select, view: stageView, edit, pending,
+export function RigPanel({ snapshot, selected, slotId, select, view: stageView, fieldRef, edit, pending,
   statusBar, cancel, apply, report }: Props) {
   const [query, setQuery] = useState('')
   const [name, setName] = useState('')
@@ -126,7 +127,7 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
             <button aria-pressed={!pivot} onClick={() => { stageView.choose('select'); setPivot(false) }}><Move />변형</button>
             <button aria-pressed={pivot} onClick={() => { stageView.choose('select'); setPivot(true) }}><Crosshair />중심점</button>
           </div>
-          <TransformFields key={selected + pivot} value={bone} pivot={pivot} disabled={bone.locked || blocked}
+          <TransformFields ref={fieldRef} key={selected + pivot} value={bone} pivot={pivot} disabled={bone.locked || blocked}
             change={values => edit(change(values))} />
         </section>
       </>}

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import { save as choosePath } from '@tauri-apps/plugin-dialog'
 import App from '../src/App'
+import { sample } from '../src/animation/pose'
 import type { WriteRequest } from '../src/project/storage'
 
 vi.mock('../src/stage/Stage', () => ({ Stage: () => null }))
@@ -26,13 +27,259 @@ async function mountEditor() {
   const save = (shiftKey = false) => act(async () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS', ctrlKey: true, shiftKey }))
   })
+  const field = (channel = 'r') => host.querySelector<HTMLInputElement>(`input[data-channel="${channel}"]`)!
+  const type = (value: string, channel = 'r') => act(async () => {
+    const el = field(channel)
+    el.focus()
+    set.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const press = (code: string, options: KeyboardEventInit = {}) => act(async () => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', {
+      bubbles: true, cancelable: true, code, key: code, ctrlKey: code === 'KeyS', ...options,
+    }))
+  })
+  const click = (title: string) => act(async () => {
+    const button = host.querySelector<HTMLButtonElement>(`button[title^="${title}"]`)!
+    expect(button.disabled, title).toBe(false)
+    button.click()
+  })
   async function dispose() {
     await act(async () => root.unmount())
     host.remove()
     vi.unstubAllGlobals()
   }
-  return { host, rename, save, dispose }
+  return { host, rename, save, dispose, field, type, press, click }
 }
+
+async function armAt12() {
+  const editor = await mountEditor()
+  const { host, dispose } = editor
+  const writes: WriteRequest[] = []
+  onTestFinished(async () => {
+    vi.mocked(choosePath).mockReset()
+    await dispose()
+  })
+  vi.mocked(choosePath).mockResolvedValueOnce('A.mks').mockResolvedValueOnce('B.mks')
+  vi.mocked(invoke).mockImplementation(async (name, args) => {
+    if (name !== 'write_project') throw new Error(name)
+    const { request } = args as { request: WriteRequest }
+    writes.push(request)
+    return request.revision
+  })
+  await act(async () => {
+    const bone = host.querySelector<HTMLSelectElement>('[aria-label="애니메이션 뼈"]')!
+    bone.value = 'armB'
+    bone.dispatchEvent(new Event('change', { bubbles: true }))
+    const lane = host.querySelector<HTMLDivElement>('.ruler .lane')!
+    const end = Number(host.querySelector('.readout')?.textContent?.match(/\/\s*(\d+)/)?.[1])
+    lane.getBoundingClientRect = () => ({ left: 0, width: end } as DOMRect)
+    for (const event of ['pointerdown', 'pointerup']) {
+      lane.dispatchEvent(new PointerEvent(event, { bubbles: true, pointerId: 1, clientX: 12 }))
+    }
+  })
+  expect(host.querySelector('.readout b')?.textContent).toBe('12')
+  return { ...editor, writes }
+}
+
+function idlePose({ project }: WriteRequest) {
+  const clipId = project.clips.find(clip => clip.name === '대기')!.id
+  return sample(project, clipId, 12)
+}
+
+it.each([false, true])('saves the focused rotation once before choosing a path (Shift %s)', async shiftKey => {
+  const { type, press, click, field, writes } = await armAt12()
+  await type('-18')
+  await press('Enter')
+  await press('KeyS')
+  expect(idlePose(writes[0]).bones.armB.local.r).toBeCloseTo(-18, 5)
+
+  await type('-35')
+  expect(document.activeElement).toBe(field())
+  expect(field().value).toBe('-35')
+  await press('KeyS', { shiftKey })
+  expect(writes.map(request => request.path)).toEqual(['A.mks', shiftKey ? 'B.mks' : 'A.mks'])
+  const pose = idlePose(writes.at(-1)!)
+  expect(pose.bones.armB.local.r).toBeCloseTo(-35, 5)
+  expect(writes[1].revision).toBe(writes[0].revision + 1)
+  await act(async () => field().blur())
+  await click('실행 취소')
+  expect(field().valueAsNumber).toBe(-18)
+})
+
+it('queues the exact decimal edit requested and leaves later changes unsaved', async () => {
+  const { type, press, host, writes } = await armAt12()
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  vi.mocked(choosePath).mockReset().mockImplementationOnce(async () => {
+    await gate
+    return 'pending.mks'
+  })
+  await type('-18')
+  await press('KeyS', { shiftKey: true })
+  await type('-35.125')
+  await press('KeyS')
+  await type('-41')
+  await press('Enter')
+  await act(async () => release())
+  expect(writes.map(request => [request.path, request.revision])).toEqual([
+    ['pending.mks', 1], ['pending.mks', 2],
+  ])
+  expect(idlePose(writes[0]).bones.armB.local.r).toBeCloseTo(-18, 5)
+  expect(idlePose(writes[1]).bones.armB.local.r).toBeCloseTo(-35.125, 5)
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('미저장')
+})
+
+it('holds manual input for an explicit choice without recording a key', async () => {
+  const { click, type, press, field, host, writes } = await armAt12()
+  const original = field().value
+  await click('자동 키')
+  await type('-35')
+  await press('KeyS')
+  expect(writes).toHaveLength(0)
+  expect(field().valueAsNumber).toBe(-35)
+  expect(host.querySelector('[role="status"]')?.textContent).toMatch(/임시 자세.*기록.*취소/)
+  await click('임시 자세 취소')
+  expect(field().value).toBe(original)
+  await press('KeyS')
+  expect(writes[0].revision).toBe(0)
+})
+
+it('does not save between a manual edit losing focus and the draft rendering', async () => {
+  const { click, type, host, writes } = await armAt12()
+  await click('자동 키')
+  await type('-35')
+  await act(async () => {
+    const save = host.querySelector<HTMLButtonElement>('button[title="저장 (Ctrl+S)"]')!
+    save.focus()
+    save.click()
+  })
+  expect(writes).toHaveLength(0)
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('임시 자세')
+})
+
+it('waits for rig comparison approval before saving a setup change', async () => {
+  const { click, type, press, host, writes, save } = await armAt12()
+  await click('뼈대 설정')
+  await type('-35')
+  await press('KeyS', { shiftKey: true })
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('변경 비교')
+  await save()
+  expect(writes).toHaveLength(0)
+  await click('변경 적용')
+  await save()
+  expect(writes[0].project.bones.find(b => b.id === 'armB')!.r).toBe(-35)
+})
+
+it.each([['r', ''], ['r', '1e999'], ['sx', '0'], ['sy', '-1']])(
+  'blocks invalid %s input "%s" until Escape without adding history', async (channel, value) => {
+    const { type, press, field, writes } = await armAt12()
+    const original = field(channel).value
+    await type(value, channel)
+    await press('KeyS')
+    expect(writes).toHaveLength(0)
+    expect(field(channel).validationMessage).toBeTruthy()
+    await press('Escape')
+    expect(field(channel).value).toBe(original)
+    await press('KeyS')
+    expect(writes).toHaveLength(1)
+    expect(writes[0].revision).toBe(0)
+  })
+
+it.each(['저장 (Ctrl+S)', '다른 이름으로 저장'])('protects invalid input after blur before %s', async title => {
+  const { type, field, host, writes } = await armAt12()
+  async function pointerClick(target: HTMLElement) {
+    await act(async () => {
+      target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      target.focus()
+    })
+    await act(async () => target.click())
+  }
+  async function store() {
+    if (title === '다른 이름으로 저장') await pointerClick(host.querySelector<HTMLElement>('.menus summary')!)
+    await pointerClick(host.querySelector<HTMLButtonElement>(`button[title^="${title}"]`)!)
+  }
+  await type('')
+  await store()
+  expect(writes).toHaveLength(0)
+  expect(field().validationMessage).toBeTruthy()
+  await type('-35.25')
+  await store()
+  expect(writes).toHaveLength(1)
+  expect(idlePose(writes[0]).bones.armB.local.r).toBeCloseTo(-35.25, 5)
+  expect(writes[0].revision).toBe(1)
+})
+
+it('leaves composing input untouched and ignores repeats and modal shortcuts', async () => {
+  const { type, field, press, host, writes, click } = await armAt12()
+  await type('-35')
+  await press('KeyS', { repeat: true })
+  await press('KeyS', { isComposing: true })
+  await act(async () => {
+    field().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  })
+  await press('KeyS')
+  await click('저장 (Ctrl+S)')
+  expect(writes).toHaveLength(0)
+  await act(async () => {
+    field().dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+  })
+  await press('Escape')
+  await click('그리기 순서')
+  expect(host.querySelector('dialog[open]')).toBeTruthy()
+  await press('KeyS')
+  expect(writes).toHaveLength(0)
+  await click('순서 편집 취소')
+  await press('KeyS')
+  expect(writes[0].revision).toBe(0)
+})
+
+it('does not commit partially composed text on blur to the save button', async () => {
+  const { type, field, host, writes, save } = await armAt12()
+  const input = field()
+  await type('-35')
+  await act(async () => {
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  })
+  const button = host.querySelector<HTMLButtonElement>('button[title="저장 (Ctrl+S)"]')!
+  await act(async () => button.focus())
+  await act(async () => button.click())
+  expect(writes).toHaveLength(0)
+  expect(host.querySelector('[role="status"]')?.textContent).not.toContain('미저장')
+  await act(async () => {
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    input.focus()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  await save()
+  expect(writes).toHaveLength(1)
+  expect(writes[0].revision).toBe(0)
+})
+
+it('discards a rejected field when opening another document on the same bone', async () => {
+  const { type, press, field, click, writes, save } = await armAt12()
+  await click('루미 예제 열기')
+  await type('0', 'sx')
+  await press('KeyS')
+  expect(writes).toHaveLength(0)
+  await click('루미 예제 열기')
+  await save()
+  expect(writes).toHaveLength(1)
+  expect(field('sx').valueAsNumber).toBe(1)
+})
+
+it('allows saving a rig lock after invalid input is disabled', async () => {
+  const { type, press, field, click, writes, save } = await armAt12()
+  await click('뼈대 설정')
+  await type('0', 'sy')
+  await press('KeyS')
+  expect(writes).toHaveLength(0)
+  await click('뼈 잠금')
+  await save()
+  expect(writes).toHaveLength(1)
+  expect(field('sy').valueAsNumber).toBe(1)
+  expect(writes[0].project.bones.find(b => b.id === 'armB')!.locked).toBe(true)
+})
 
 it('queues a second editor Ctrl+S with the clicked revision and the chosen path', async () => {
   const { host, rename, save, dispose } = await mountEditor()

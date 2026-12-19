@@ -23,7 +23,8 @@ export function isTextInput(target: EventTarget | null) {
   return false
 }
 
-export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose' | 'rig', blocked = false) {
+export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose' | 'rig', blocked = false,
+  prepareSave?: () => boolean) {
   const [doc, setDoc] = useState(() => documentFor(importLegacy(lumi)))
   const current = useRef(doc)
   const session = useRef(0)
@@ -94,7 +95,9 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose'
     return task
   }
   function store(as = false) {
-    if (installingRef.current) return
+    if (installingRef.current || active.current === 'switch' || draft || copies.length || document.querySelector('dialog[open]')) return
+    // The focused field can commit a revision or start a draft before React renders again.
+    if (prepareSave && !prepareSave()) return
     // Capture this edit now. A pending Save As may establish the destination.
     const requested = current.current
     return command(() => write(as, requested), 'save')
@@ -278,7 +281,7 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose'
     setCopies([])
   }
   return {
-    ...doc, busy: !!busy || !!draft, switching: busy === 'switch' || !!draft, draft, commit, switchTo, store,
+    ...doc, session: session.current, busy: !!busy || !!draft, switching: busy === 'switch' || !!draft, draft, commit, switchTo, store,
     error, clearError: () => setError(''), copies, dismiss,
     recoveryReady, installing, ioBusy: !recoveryReady || !!busy || storageBusy || installing, prepareInstall,
   }

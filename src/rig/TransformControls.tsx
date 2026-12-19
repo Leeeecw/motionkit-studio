@@ -1,31 +1,78 @@
-import { useEffect, useEffectEvent, useRef, type PointerEvent } from 'react'
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, type PointerEvent, type Ref } from 'react'
 import type { Pose, Point } from '../animation/pose'
 import type { Bone, Channel, Transform } from '../project/model'
 import { dragTransform } from './edit'
 
 export type TransformChange = (values: Partial<Transform>) => void
+export type TransformResult = 'unchanged' | 'committed' | 'draft' | 'error'
+export interface TransformEditor { apply(): TransformResult }
 
-export function TransformFields({ value, disabled, change, pivot }: {
-  value: Transform, disabled: boolean, change: TransformChange, pivot?: boolean
+export function TransformFields({ ref, value, disabled, change, pivot }: {
+  ref: Ref<TransformEditor>, value: Transform, disabled: boolean, pivot?: boolean
+  change: (values: Partial<Transform>) => TransformResult
 }) {
+  const fields = useRef<HTMLDivElement>(null)
+  const composing = useRef(false)
+  // Blur and Save can share a render. After it, the document's draft guard takes over.
+  let startedDraft = false
+  function clearError(el: HTMLInputElement) {
+    el.setCustomValidity('')
+    el.removeAttribute('aria-invalid')
+  }
+  function apply(el: HTMLInputElement, blur = false): TransformResult {
+    const channel = el.dataset.channel as Channel
+    const number = el.valueAsNumber
+    const n = +value[channel].toFixed(5)
+    function reject(message: string): TransformResult {
+      el.setCustomValidity(message)
+      el.setAttribute('aria-invalid', 'true')
+      if (!blur) el.reportValidity()
+      return 'error'
+    }
+    if (composing.current) return reject('조합을 마친 후 입력값을 확인하세요.')
+    if (!el.value || !Number.isFinite(number)) return reject('유효한 숫자를 입력하세요.')
+    if (channel.startsWith('s') && number <= 0) return reject('크기는 0보다 커야 합니다.')
+    clearError(el)
+    if (number === n) return 'unchanged'
+    const result = change({ [channel]: number })
+    if (result === 'error') return reject('변경을 적용할 수 없습니다.')
+    if (result === 'draft') startedDraft = true
+    // A dialog may blur the old input before React mounts the new value.
+    el.value = String(n)
+    return result
+  }
+  useImperativeHandle(ref, () => ({
+    apply() {
+      if (startedDraft) return 'draft'
+      // Pointer focus moves to the toolbar or file menu before its click fires.
+      const el = document.activeElement
+      const invalid = fields.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')
+      if (invalid && invalid !== el) {
+        invalid.reportValidity()
+        return 'error'
+      }
+      return el instanceof HTMLInputElement && fields.current?.contains(el) ? apply(el) : 'unchanged'
+    },
+  }))
   function field(channel: Channel, label: string) {
     const n = +value[channel].toFixed(5)
-    function apply(el: HTMLInputElement) {
-      const number = el.valueAsNumber
-      el.value = String(n)
-      if (number !== n) change({ [channel]: number })
-    }
     return <label>{label}
       <input type="number" step={channel.startsWith('s') ? 0.01 : 1} disabled={disabled}
-        aria-label={label} data-channel={channel} key={n} defaultValue={n} onBlur={e => apply(e.currentTarget)}
+        aria-label={label} data-channel={channel} key={n + ':' + disabled} defaultValue={n}
+        onCompositionStart={() => { composing.current = true }}
+        onCompositionEnd={() => { composing.current = false }}
+        onInput={e => clearError(e.currentTarget)} onBlur={e => apply(e.currentTarget, true)}
         onKeyDown={e => {
-          if (e.nativeEvent.isComposing) return
+          if (e.nativeEvent.isComposing || composing.current) return
           if (e.key === 'Enter') apply(e.currentTarget)
-          if (e.key === 'Escape') e.currentTarget.value = String(n)
+          if (e.key === 'Escape') {
+            clearError(e.currentTarget)
+            e.currentTarget.value = String(n)
+          }
         }} />
     </label>
   }
-  return <div className="rig-fields">
+  return <div ref={fields} className="rig-fields">
     {field('x', pivot ? '중심 X' : '위치 X')}{field('y', pivot ? '중심 Y' : '위치 Y')}
     {!pivot && <>{field('sx', '크기 X')}{field('sy', '크기 Y')}{field('r', '회전 °')}</>}
   </div>
