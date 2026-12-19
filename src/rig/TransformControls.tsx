@@ -5,7 +5,10 @@ import { dragTransform } from './edit'
 
 export type TransformChange = (values: Partial<Transform>) => void
 export type TransformResult = 'unchanged' | 'committed' | 'draft' | 'error'
-export interface TransformEditor { apply(): TransformResult }
+export interface TransformEditor {
+  apply(): TransformResult
+  discardInvalid(): void
+}
 
 export function TransformFields({ ref, value, disabled, change, pivot }: {
   ref: Ref<TransformEditor>, value: Transform, disabled: boolean, pivot?: boolean
@@ -42,6 +45,13 @@ export function TransformFields({ ref, value, disabled, change, pivot }: {
     return result
   }
   useImperativeHandle(ref, () => ({
+    discardInvalid() {
+      // A new frame or clip can reuse an input with the same displayed value.
+      fields.current?.querySelectorAll<HTMLInputElement>('input[aria-invalid="true"]').forEach(el => {
+        clearError(el)
+        el.value = el.defaultValue
+      })
+    },
     apply() {
       if (startedDraft) return 'draft'
       // Pointer focus moves to the toolbar or file menu before its click fires.

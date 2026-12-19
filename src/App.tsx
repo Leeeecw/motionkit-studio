@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { ExportPanel, MissingPreset } from './export/ExportPanel'
 import type { Artwork } from './art/ArtPanel'
@@ -111,6 +111,9 @@ export default function App() {
   const timelineDisabled = !!manual || file.installing
   const [frame, setFrame] = useState(0)
   const [play, setPlay] = useState<{ from: number, start: number } | null>(null)
+  useLayoutEffect(() => {
+    if (!play) fieldRef.current?.discardInvalid()
+  }, [clipId, frame, play])
   const [options,setOptions] = useState(defaults)
   const [range,setRange] = useState<{id:string,length:number}>()
   const preview = range?.id === clip.id && range.length === clip.endFrame ? options

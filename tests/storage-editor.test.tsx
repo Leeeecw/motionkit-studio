@@ -268,6 +268,23 @@ it('discards a rejected field when opening another document on the same bone', a
   expect(field('sx').valueAsNumber).toBe(1)
 })
 
+it.each(['frame', 'clip'])('discards invalid scale when switching to another %s with the same scale', async target => {
+  const { type, press, field, click, writes, save, host } = await armAt12()
+  if (target === 'clip') await click('처음으로') // Isolate a clip change at frame zero.
+  await type('0', 'sx')
+  await press('KeyS')
+  expect(writes).toHaveLength(0)
+  expect(field('sx').validity.customError).toBe(true)
+  await act(async () => field('sx').blur())
+  await click(target === 'frame' ? '다음 프레임' : '기본 공격 ·')
+  expect(host.querySelector('.readout b')?.textContent).toBe(target === 'frame' ? '13' : '0')
+  await save()
+  expect.soft(field('sx').valueAsNumber).toBe(1)
+  expect.soft(field('sx').validity.customError).toBe(false)
+  expect.soft(field('sx').hasAttribute('aria-invalid')).toBe(false)
+  expect(writes.map(request => request.revision)).toEqual([0])
+})
+
 it('allows saving a rig lock after invalid input is disabled', async () => {
   const { type, press, field, click, writes, save } = await armAt12()
   await click('뼈대 설정')
