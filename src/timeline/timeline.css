@@ -77,7 +77,7 @@
   overflow-y: auto; scrollbar-gutter: stable; scroll-padding-top: var(--ruler-height);
   background: var(--bg-input);
 }
-@media (max-height: 859px) {
+@media (max-height: 810px) {
   .tracks { --row-height: 28px; --ruler-height: 32px }
 }
 .track {
