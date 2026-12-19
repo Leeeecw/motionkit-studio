@@ -207,6 +207,56 @@ it('validates Bezier handles, updates the sampled rotation and undoes together',
   expect(+input('회전 °').value).toBeCloseTo(-0.0163,4)
 })
 
+const cancelDialog = () => act(async () => {
+  const buttons = host.querySelectorAll<HTMLButtonElement>('dialog[open] button')
+  Array.from(buttons).find(b => b.textContent === '취소')!.click()
+})
+
+it('keeps transform keys unselected after cancelling an event marker edit', async () => {
+  await click('효과 이벤트')
+  await enter('이벤트 프레임', '18')
+  await click('이벤트 적용')
+  await click('오른팔 · 회전 · 0프레임')
+  expect(find('.key-count')?.textContent).toBe('1개')
+  expect(find('.curve-preview svg[role="img"]')).toBeTruthy()
+  await click('키 복사')
+
+  await click('일반 공격 · 18프레임')
+  expect(input('이벤트 프레임').value).toBe('18')
+  await cancelDialog()
+  expect(find('dialog[open]')).toBeNull()
+  expect(frame()).toBe('18')
+  expect(find('.key-count')?.textContent).toBe('0개')
+  for (const t of [0, 30]) {
+    expect(button('오른팔 · 회전 · ' + t + '프레임')?.getAttribute('aria-pressed')).toBe('false')
+  }
+  for (const title of ['선택 키 삭제', '선택 키 왼쪽', '선택 키 오른쪽', '키 복사', '곡선 편집 ·']) {
+    expect(button(title)?.disabled, title).toBe(true)
+  }
+  expect(find('.curve-preview button')?.disabled).toBe(true)
+  expect(find('.curve-preview svg[role="img"]')).toBeNull()
+  expect(button('키 붙여넣기')?.disabled).toBe(false)
+  expect(button('일반 공격 · 18프레임')).toBeTruthy()
+  expect(find('[data-effect="attack_slash_start"]')).toBeTruthy()
+  await click('실행 취소')
+  expect(button('일반 공격 · 18프레임')).toBeNull()
+})
+
+it.each(['그리기 순서', '효과 이벤트'])('clears a Ctrl selection when opening %s without editing the clip', async lane => {
+  await click('오른팔 · 회전 · 0프레임')
+  await act(async () => {
+    button('오른팔 · 회전 · 30프레임')!.dispatchEvent(new MouseEvent('click', {bubbles:true, ctrlKey:true}))
+  })
+  expect(find('.key-count')?.textContent).toBe('2개')
+  await click(lane)
+  await cancelDialog()
+  expect(frame()).toBe('30')
+  expect(find('.key-count')?.textContent).toBe('0개')
+  expect(button('선택 키 삭제')?.disabled).toBe(true)
+  expect(find('.save-state.dirty')).toBeNull()
+  expect(button('실행 취소')?.disabled).toBe(true)
+})
+
 it('edits and deletes events, previews their positions and keys the helper independently', async () => {
   await click('기본 공격 ·')
   await click('일반 공격 · 13프레임')

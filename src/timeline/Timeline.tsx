@@ -113,6 +113,11 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
   const prev = times.findLast(t => t < frame)
   const next = times.find(t => t > frame)
 
+  function seekOutsideTransform(frame: number): void {
+    pick(undefined)
+    seek(frame)
+  }
+
   function scrub(e:PointerEvent<HTMLDivElement>) {
     const {left,width} = e.currentTarget.getBoundingClientRect()
     if (width) seek(Math.round((e.clientX-left) / width * end))
@@ -239,8 +244,8 @@ export function Timeline({project,clip,selected,select,frame,seek,playing,toggle
           <b style={{left:left(frame)}}>{frame}</b>
         </div>
       </div>
-      <EventLane {...{project,clip,frame,seek,select,edit,disabled,left,handlers,grid}} />
-      <OrderLane {...{project,clip,frame,seek,edit,disabled,left,handlers,grid}} />
+      <EventLane {...{project,clip,frame,select,edit,disabled,left,handlers,grid}} seek={seekOutsideTransform} />
+      <OrderLane {...{project,clip,frame,edit,disabled,left,handlers,grid}} seek={seekOutsideTransform} />
       {rows.map(({track,bone,channel,keys}) => <div className="track" key={track} data-track={track}>
         <button aria-pressed={selected === bone.id} disabled={disabled} onClick={() => {pick(undefined);selectInTrack(bone.id)}}>
           {bone.locked ? <Lock /> : <Bone />}<span className="truncate">{bone.name}</span><small>{labels[channel]}</small>

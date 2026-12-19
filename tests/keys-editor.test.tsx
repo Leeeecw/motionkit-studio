@@ -255,6 +255,36 @@ it('keeps Lumi attack intact after length conflicts, then applies settings in on
   expect(document.querySelector('.clips [aria-pressed="true"]')?.textContent).toContain('기본 공격')
 }))
 
+it('clears transform selection on an order marker while keeping the keys and clipboard', () => editor(async () => {
+  await goto(12)
+  await click('그리기 순서')
+  await click('오른팔 앞으로')
+  await click('순서 기록')
+  await click('오른팔 · 회전 · 0프레임')
+  expect(document.querySelector('.key-count')?.textContent).toBe('1개')
+  expect(button('곡선 편집 ·')?.disabled).toBe(false)
+  await click('키 복사')
+
+  await click('그리기 순서 · 12프레임')
+  expect(frame()).toBe('12')
+  expect(document.querySelector('.key-count')?.textContent).toBe('0개')
+  for (const t of [0, 30]) expect(mark('armB.r', t)?.getAttribute('aria-pressed')).toBe('false')
+  for (const title of ['선택 키 삭제', '선택 키 왼쪽', '선택 키 오른쪽', '키 복사', '곡선 편집 ·']) {
+    expect(button(title)?.disabled, title).toBe(true)
+  }
+  expect(document.querySelector<HTMLButtonElement>('.curve-preview button')?.disabled).toBe(true)
+  expect(document.querySelector('.curve-preview svg[role="img"]')).toBeNull()
+  expect(mark('그리기 순서', 12)).toBeTruthy()
+
+  await click('키 붙여넣기')
+  expect(mark('armB.r', 12)?.getAttribute('aria-pressed')).toBe('true')
+  expect(field('회전 °').value).toBe('-25')
+  await click('실행 취소')
+  expect(mark('armB.r', 12)).toBeNull()
+  await click('실행 취소')
+  expect(mark('그리기 순서', 12)).toBeNull()
+}))
+
 it('records, moves, deletes and undoes draw order keys from the timeline', () => editor(async () => {
   await goto(12)
   await click('그리기 순서')
