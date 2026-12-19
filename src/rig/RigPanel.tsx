@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { StageToolbar } from '../stage/StageToolbar'
 import { ArrowDown, ArrowUp, Bone, Check, Crosshair, Eye, EyeOff, Image, Layers3, Lock,
   Move, Plus, Sparkles, Unlock } from 'lucide-react'
 import { BoneTree, LayerSearch, LayerStatus, orderBones, revealLayer } from '../ui/BoneTree'
 import { sample } from '../animation/pose'
-import type { Snapshot, Transform } from '../project/model'
+import type { Clip, Snapshot, Transform } from '../project/model'
 import { Stage, type StageView } from '../stage/Stage'
 import { draftRig, type RigEdit, type RigPreview } from './edit'
 import { TransformFields } from './TransformControls'
@@ -18,6 +18,7 @@ interface Props {
   view: StageView
   edit: (edit: RigEdit) => void
   pending?: RigPreview
+  statusBar: (clip?: Clip) => ReactNode
   cancel: () => void
   apply: () => void
   report: (message: string) => void
@@ -26,7 +27,7 @@ interface Props {
 interface Comparison { pending?: RigPreview, clipId: string | null, frame: number, after: boolean }
 
 export function RigPanel({ snapshot, selected, slotId, select, view: stageView, edit, pending,
-  cancel, apply, report }: Props) {
+  statusBar, cancel, apply, report }: Props) {
   const [query, setQuery] = useState('')
   const [name, setName] = useState('')
   const [pivot, setPivot] = useState(false)
@@ -70,6 +71,7 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
   const visibleSlots = slots.filter(matches).reverse()
 
   return <>
+    {statusBar(clip)}
     <aside className="parts rig-list" inert={blocked}>
       <div className="bar"><h2><Bone />뼈</h2><span className="count">{bones.length}</span>
       </div>

@@ -126,12 +126,16 @@ export default function App() {
     if (file.commit(next)) history.commit(next)
   }
 
-  function select(id: string, part?: string) {
-    if (manual) return
+  function selectBone(id: string, part?: string) {
     if (id !== selected) keys.pick(undefined)
-    setDrag(undefined)
     setSelected(id)
     setSlotId(part)
+  }
+
+  function select(id: string, part?: string) {
+    if (manual) return
+    selectBone(id, part)
+    setDrag(undefined)
     setTool(null)
     setArtError('')
   }
@@ -201,8 +205,7 @@ export default function App() {
         return
       }
       commit(next)
-      setSelected(id)
-      if (id !== selected) setSlotId(undefined)
+      selectBone(id, id === selected ? slotId : undefined)
       setArtError('')
     },
   }
@@ -283,9 +286,9 @@ export default function App() {
   }, [play, preview.start, preview.end, preview.speed])
 
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
-      if (e.defaultPrevented || (e.code === 'Space' && e.target instanceof Element && e.target.closest('button'))) return
+      if (e.defaultPrevented || (e.code === 'Space' && e.target instanceof Element && e.target.closest('button,summary'))) return
       if (file.installing || document.querySelector('dialog[open]') || e.altKey || e.metaKey || e.isComposing ||
-          (e.target instanceof Element && e.target.closest('input,textarea,select,summary,[contenteditable]'))) return
+          (e.target instanceof Element && e.target.closest('input,textarea,select,details[open] > summary,[contenteditable]'))) return
       if (manual) {
         if (e.code === 'Escape') finishPose(false)
         return
@@ -365,7 +368,6 @@ export default function App() {
       openExport={() => { setPlay(null); setMissing(undefined); setExporting(true) }}>
       {shortcuts}
     </EditorHeader>
-    <StatusBar {...{ file, clip, zoom }} />
     {exporting && <ExportPanel snapshot={snapshot} clipId={setup ? null : stageClip}
       frame={setup || !stageClip ? 0 : frame} close={() => setExporting(false)}
       updateScale={scale => commit({...snapshot,project:{...project,exportSettings:{scale}}})}
@@ -392,8 +394,10 @@ export default function App() {
       <button title="닫기" onClick={() => setArtError('')}><X /></button>
     </div>}
     {setup ? <RigPanel {...{snapshot,selected,slotId,select,view,pending}}
+      statusBar={comparison => <StatusBar file={file} clip={comparison ?? clip} zoom={zoom} />}
       edit={editRig} cancel={() => setPending(undefined)} apply={() => pending && applyRig(pending.next)}
       report={setArtError} /> : <>
+    <StatusBar {...{ file, clip, zoom }} />
     <PartsPanel key={project.id} {...{ art, selected, select, switchMode }} manual={!!manual} />
     <StageToolbar view={view} canSelect={!manual} painting={!!tool}
       canTransform={canPose && !bone.hidden} canScale={canPose} />

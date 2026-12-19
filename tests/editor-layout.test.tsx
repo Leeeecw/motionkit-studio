@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ToolButton } from '../src/ui/ToolButton'
 import App from '../src/App'
+import { createCanvas, loadImage } from '@napi-rs/canvas'
 
 vi.mock('pixi.js', async importOriginal => ({
   ...await importOriginal<typeof import('pixi.js')>(),
@@ -86,7 +87,61 @@ it('offers ordinary Save in File and directly in the header', async () => {
   expect(button('저장 (').closest('details')).toBeNull()
 })
 
-it('consumes Escape inside Help before it can cancel a comparison', async () => {
+it('drops timeline selection when pasting a PNG selects a new bone', async () => {
+  await act(async () => root.render(<App />))
+  await act(async () => button('머리 · 회전 · 0프레임').click())
+  expect(button('곡선 편집').disabled).toBe(false)
+  let ready!: () => void
+  const decoded = new Promise<void>(resolve => { ready = resolve })
+  vi.stubGlobal('createImageBitmap', async (file: File) => {
+    const img = await loadImage(Buffer.from(await file.arrayBuffer()))
+    return { width: img.width, height: img.height, close: ready }
+  })
+  const png = createCanvas(20,20).toBuffer('image/png')
+  const image = new File([new Uint8Array(png)], '추가.png', { type: 'image/png' })
+  await act(async () => {
+    const event = new Event('paste')
+    Object.defineProperty(event, 'clipboardData', { value: { files: [image] } })
+    window.dispatchEvent(event)
+    await decoded
+  })
+  expect(host.querySelector('.parts .list [aria-pressed="true"]')?.textContent).toContain('추가')
+  expect(button('선택 키 삭제').disabled).toBe(true)
+  expect(button('곡선 편집').disabled).toBe(true)
+})
+
+it('allows Escape after choosing a tool while leaving summary activation native', async () => {
+  await act(async () => root.render(<App />))
+  const menu = host.querySelector<HTMLDetailsElement>('details.part-actions')!
+  menu.open = true
+  await act(async () => button('올가미').click())
+  expect(host.querySelector('.art-overlay.lasso')).toBeTruthy()
+  const summary = menu.querySelector('summary')!
+  expect(document.activeElement === summary).toBe(true)
+  for (const code of ['Space', 'Enter', 'Escape']) {
+    const event = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true })
+    await act(async () => { summary.dispatchEvent(event) })
+    if (code !== 'Escape') expect(event.defaultPrevented).toBe(false)
+  }
+  expect(host.querySelector('.art-overlay.lasso')).toBeNull()
+})
+
+it('allows Ctrl+Z after Undo returns focus to the Edit menu', async () => {
+  await act(async () => root.render(<App />))
+  await act(async () => button('동작 추가').click())
+  await act(async () => button('동작 추가').click())
+  const menu = button('Ctrl+Z').closest('details')!
+  menu.open = true
+  await act(async () => button('Ctrl+Z').click())
+  expect(document.activeElement === menu.querySelector('summary')).toBe(true)
+  expect(button('실행 취소').disabled).toBe(false)
+  await act(async () => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true, bubbles: true }))
+  })
+  expect(button('실행 취소').disabled).toBe(true)
+})
+
+async function compareRig() {
   await act(async () => root.render(<App />))
   await act(async () => button('뼈대 설정').click())
   const input = host.querySelector<HTMLInputElement>('[aria-label="위치 X"]')!
@@ -96,6 +151,19 @@ it('consumes Escape inside Help before it can cancel a comparison', async () => 
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
   })
   expect(button('변경 취소')).toBeTruthy()
+}
+
+it('reports the comparison clip duration until cancel', async () => {
+  await compareRig()
+  const footer = host.querySelector('.status-bar')!
+  await act(async () => button('기본 공격').click())
+  expect(footer.textContent).toContain('0.87 s')
+  await act(async () => button('변경 취소').click())
+  expect(footer.textContent).toContain('2.00 s')
+})
+
+it('consumes Escape inside Help before it can cancel a comparison', async () => {
+  await compareRig()
   const help = host.querySelector<HTMLDetailsElement>('details.shortcuts')!
   await act(async () => {
     help.open = true
