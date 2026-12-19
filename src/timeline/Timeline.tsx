@@ -35,6 +35,7 @@ export function useKeySelection(project:Project, clip:Clip, selected:string, set
   const [picked,pick] = useState<{clip:Clip, keys:KeyRef[]}>()
   const [panel,open] = useState<'curve'|'preview'>()
   const [single,filter] = useState(false)
+  if (setup && single) filter(false)
   if (picked && (setup || picked.clip !== clip || (single && picked.keys.some(k => trackBone(k.track) !== selected)))) {
     pick(undefined)
     open(undefined)

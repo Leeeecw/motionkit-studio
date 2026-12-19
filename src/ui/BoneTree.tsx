@@ -2,6 +2,11 @@ import { useState } from 'react'
 import { Bone, ChevronDown, ChevronRight, Eye, EyeOff, Lock, Unlock, Search, X } from 'lucide-react'
 import type { Bone as BoneData } from '../project/model'
 
+// A stable ref on just the selected row leaves manual scrolling alone on re-renders.
+export function revealLayer(row: HTMLButtonElement | null) {
+  row?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
 export function LayerStatus({ item }: { item: { hidden: boolean, locked: boolean, excluded?: boolean } }) {
   const Visibility = item.hidden ? EyeOff : Eye
   const Padlock = item.locked ? Lock : Unlock
@@ -77,6 +82,7 @@ export function BoneTree({ ordered, selected, select, query, disabled, visible =
             setFolded(next)
           }}>{open ? <ChevronDown /> : <ChevronRight />}</button>}
         <button title={'뼈 선택 · ' + name} aria-pressed={selected === id} disabled={disabled}
+          ref={selected === id ? revealLayer : undefined}
           onClick={() => select(id)}>
           <Bone /><span className="grow truncate">{name}</span><LayerStatus item={bone} />
         </button>

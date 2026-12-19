@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Folder, Settings2 } from 'lucide-react'
 import { ArtPanel, type Artwork } from '../art/ArtPanel'
-import { BoneTree, LayerSearch, LayerStatus, orderBones } from './BoneTree'
+import { BoneTree, LayerSearch, LayerStatus, orderBones, revealLayer } from './BoneTree'
 
 interface Props {
   art: Artwork
@@ -51,6 +51,7 @@ export function PartsPanel({ art, selected, select, manual, switchMode }: Props)
       </button>
       <div className="list grow">
         {expanded && filtered.map(part => <button key={part.id} aria-pressed={slot?.id === part.id}
+          ref={slot?.id === part.id ? revealLayer : undefined}
           title={'파츠 선택 · ' + part.name} disabled={disabled} onClick={() => select(part.boneId, part.id)}>
           <span className="thumbnail"><img alt="" src={urls.get(part.assetId)} style={part.maskId ? {
             mask: 'url(' + urls.get(part.maskId) + ') center / contain no-repeat',

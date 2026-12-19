@@ -55,6 +55,7 @@ export default function App() {
   const file = useDocument(next => {
     setExporting(false)
     setHistory(new History(next))
+    keys.filter(false)
     resetTools()
     setSetup(false)
     setPending(undefined)

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { StageToolbar } from '../stage/StageToolbar'
 import { ArrowDown, ArrowUp, Bone, Check, Crosshair, Eye, EyeOff, Image, Layers3, Lock,
   Move, Plus, Sparkles, Unlock } from 'lucide-react'
-import { BoneTree, LayerSearch, LayerStatus, orderBones } from '../ui/BoneTree'
+import { BoneTree, LayerSearch, LayerStatus, orderBones, revealLayer } from '../ui/BoneTree'
 import { sample } from '../animation/pose'
 import type { Snapshot, Transform } from '../project/model'
 import { Stage, type StageView } from '../stage/Stage'
@@ -89,6 +89,7 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
       <div className="bar"><h2><Layers3 />슬롯</h2><span className="count">{slots.length}</span><small>앞 → 뒤</small></div>
       <div className="list grow">
         {visibleSlots.map(s => <button key={s.id} aria-pressed={slot?.id === s.id}
+          ref={slot?.id === s.id ? revealLayer : undefined}
           title={'슬롯 선택 · ' + s.name} onClick={() => select(s.boneId,s.id)}>
           {s.kind === 'art' ? <Image /> : <Sparkles />}<span className="grow truncate">{s.name}</span>
           <LayerStatus item={s} />

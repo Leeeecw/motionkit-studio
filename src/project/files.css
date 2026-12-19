@@ -35,7 +35,7 @@
 .recovery button:focus-visible { outline-offset: -3px }
 .recovery button.primary:focus-visible, .recovery .clip-actions button:last-child:focus-visible { outline-color: var(--bg-app) }
 .recovery input:not([type=checkbox]), .recovery select {
-  height: 32px; background: var(--bg-input); color: var(--text); border: 1px solid #696e80;
+  height: 32px; background: var(--bg-input); color: var(--text); border: 1px solid var(--field-border);
   border-radius: 5px; padding: 4px 8px; font: inherit; min-width: 0;
 }
 .recovery [role=alert] { color: #ffae9e; font-size: 12px; max-height: 16vh; overflow: auto; user-select: text }

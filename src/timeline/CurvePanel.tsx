@@ -11,11 +11,20 @@ const left = 18, width = 284, bottom = 150, height = 126
 const X = (t:number) => left+t*width
 const Y = (t:number) => bottom-t*height
 
-export function CurvePath({curve}:{curve:Curve}) {
+export function CurvePath({curve,showControls = false}:{curve:Curve,showControls?:boolean}) {
   const path = curve === 'linear' ? 'L302 24' : curve === 'hold' ? 'H302 V24'
     : curve === 'ease' ? 'C112.667 150 207.333 24 302 24'
     : ['C',X(curve.x1),Y(curve.y1),X(curve.x2),Y(curve.y2),302,24].join(' ')
-  return <path d={'M18 150 '+path} stroke="var(--accent)" strokeWidth="3" fill="none"/>
+  return <>
+    {showControls && typeof curve !== 'string' &&
+      <g stroke="var(--accent-hover)" strokeWidth="2" fill="var(--bg-input)">
+        <line x1={X(0)} y1={Y(0)} x2={X(curve.x1)} y2={Y(curve.y1)} />
+        <line x1={X(1)} y1={Y(1)} x2={X(curve.x2)} y2={Y(curve.y2)} />
+        <circle r="5" cx={X(curve.x1)} cy={Y(curve.y1)} />
+        <circle r="5" cx={X(curve.x2)} cy={Y(curve.y2)} />
+      </g>}
+    <path d={'M18 150 '+path} stroke="var(--accent)" strokeWidth="3" fill="none"/>
+  </>
 }
 
 export function CurvePanel({initial,title,scale,apply,close}:{

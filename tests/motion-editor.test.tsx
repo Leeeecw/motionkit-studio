@@ -67,6 +67,53 @@ const goto = async (target:number) => {
   expect(frame()).toBe(String(target))
 }
 
+it.each(['mode', 'project'])('clears key selection, curve, conflict and track filter after a %s switch', async target => {
+  const filter = () => button('선택한 뼈의 트랙만')?.getAttribute('aria-pressed')
+  await click('선택한 뼈의 트랙만')
+  expect(filter()).toBe('true')
+  await act(async () => find('[data-track="head.r"] button[data-frame="0"]')!.click())
+  await click('키 복사')
+  await click('키 붙여넣기')
+  expect(find('.art-error')).toBeTruthy()
+  expect(find('.curve-preview svg[role="img"]')).toBeTruthy()
+  if (target === 'mode') {
+    await click('뼈대 설정')
+    await click('애니메이션')
+  } else {
+    await click('새 프로젝트')
+    expect(find('.parts .list')?.textContent).toContain('그림이 없습니다')
+  }
+  expect(find('.art-error')).toBeNull()
+  expect(find('.curve-preview svg[role="img"]')).toBeNull()
+  expect(button('선택 키 삭제')?.disabled).toBe(true)
+  expect(filter()).toBe('false')
+})
+
+it('reveals the selected layer on selection and mode changes without scrolling on seek', async () => {
+  const reveal = vi.spyOn(HTMLElement.prototype, 'scrollIntoView')
+  await choose('애니메이션 뼈', 'armB')
+  expect(reveal.mock.contexts).toContain(button('파츠 선택 · 오른팔'))
+  reveal.mockClear()
+  await click('다음 프레임')
+  expect(reveal.mock.contexts).not.toContain(button('파츠 선택 · 오른팔'))
+  await click('뼈대 설정')
+  expect(reveal.mock.contexts).toContain(button('뼈 선택 · 오른팔'))
+  expect(reveal.mock.contexts).toContain(button('슬롯 선택 · 오른팔'))
+})
+
+it('shows the applied Bezier control points in the read-only preview', async () => {
+  await act(async () => find('[data-track="head.r"] button[data-frame="0"]')!.click())
+  await click('곡선 편집')
+  await click('베지어')
+  await enter('X1','0.5')
+  await enter('Y2','0.5')
+  await click('곡선 적용')
+  const lines = host.querySelectorAll('.curve-preview line')
+  expect(Array.from(lines, line => [line.getAttribute('x2'),line.getAttribute('y2')]))
+    .toEqual([['160','150'],['231','87']])
+  expect(host.querySelectorAll('.curve-preview svg[role="img"] circle')).toHaveLength(4)
+})
+
 it('keeps the playhead legible when scrubbing through a ruler label', async () => {
   const labels = () => Array.from(host.querySelectorAll('.ruler .lane span'), el => el.textContent)
   await goto(1)

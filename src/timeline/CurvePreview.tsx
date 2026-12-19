@@ -14,7 +14,7 @@ export function CurvePreview({interval,reason,disabled,edit}:{
     <h2>보간 곡선<small>{mode}</small></h2>
     <span title={interval?.title}>{interval?.title ?? reason}</span>
     {curve && <svg role="img" aria-label={mode + ' 보간'} viewBox="0 0 320 174">
-      <CurvePath curve={curve} />
+      <CurvePath curve={curve} showControls />
       <circle cx="18" cy="150" r="5" />
       <circle cx="302" cy="24" r="5" />
     </svg>}
