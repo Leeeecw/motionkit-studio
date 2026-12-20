@@ -72,6 +72,7 @@ it('replaces only the selected shared-bone part after a key click and restores b
     await click('파츠 선택 · 몸통')
     const before = await save()
     expect(before.slots).toEqual({ part_armB: 'demo4', part_body: 'demo5' })
+    expect(before.assets.demo5).toMatch(/^iVBORw0KGgo.+/) // Base64 PNG signature and payload.
 
     await click('몸통 · 회전 · 30프레임')
     await click('파츠 그림 교체')
