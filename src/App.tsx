@@ -353,6 +353,9 @@ export default function App() {
     const onPointerDown = (e: PointerEvent) => {
       if (e.button === 0 && e.target instanceof Element
         && e.target.closest('.stage .viewport, .timeline .lane, .art-overlay, .curve-graph')) {
+        // Finish the original frame's edit in capture so key drags see the new clip
+        // and a manual draft disables seeking before the lane handles pointerdown.
+        if (e.target.closest('.timeline .lane')) fieldRef.current?.blur()
         pointers.current.add(e.pointerId)
         setPointerDrag(true)
       }

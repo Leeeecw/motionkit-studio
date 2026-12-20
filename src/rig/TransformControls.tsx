@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, type PointerEvent, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import type { Pose, Point } from '../animation/pose'
 import type { Bone, Channel, Transform } from '../project/model'
 import { dragTransform } from './edit'
@@ -7,6 +8,7 @@ export type TransformChange = (values: Partial<Transform>) => void
 export type TransformResult = 'unchanged' | 'committed' | 'draft' | 'error'
 export interface TransformEditor {
   apply(): TransformResult
+  blur(): void
   discardInvalid(): void
 }
 
@@ -18,6 +20,14 @@ export function TransformFields({ ref, value, disabled, change, pivot }: {
   const composing = useRef(false)
   // Blur and Save can share a render. After it, the document's draft guard takes over.
   let startedDraft = false
+  function focused() {
+    const el = document.activeElement
+    return el instanceof HTMLInputElement && fields.current?.contains(el) ? el : undefined
+  }
+  function displayed(channel: Channel) {
+    const rounded = +value[channel].toFixed(5)
+    return channel.startsWith('s') && rounded === 0 ? value[channel] : rounded
+  }
   function clearError(el: HTMLInputElement) {
     el.setCustomValidity('')
     el.removeAttribute('aria-invalid')
@@ -25,7 +35,7 @@ export function TransformFields({ ref, value, disabled, change, pivot }: {
   function apply(el: HTMLInputElement, blur = false): TransformResult {
     const channel = el.dataset.channel as Channel
     const number = el.valueAsNumber
-    const n = +value[channel].toFixed(5)
+    const n = displayed(channel)
     function reject(message: string): TransformResult {
       el.setCustomValidity(message)
       el.setAttribute('aria-invalid', 'true')
@@ -45,6 +55,10 @@ export function TransformFields({ ref, value, disabled, change, pivot }: {
     return result
   }
   useImperativeHandle(ref, () => ({
+    blur() {
+      const el = focused()
+      if (el) flushSync(() => el.blur())
+    },
     discardInvalid() {
       // A new frame or clip can reuse an input with the same displayed value.
       fields.current?.querySelectorAll<HTMLInputElement>('input[aria-invalid="true"]').forEach(el => {
@@ -55,17 +69,17 @@ export function TransformFields({ ref, value, disabled, change, pivot }: {
     apply() {
       if (startedDraft) return 'draft'
       // Pointer focus moves to the toolbar or file menu before its click fires.
-      const el = document.activeElement
+      const el = focused()
       const invalid = fields.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')
       if (invalid && invalid !== el) {
         invalid.reportValidity()
         return 'error'
       }
-      return el instanceof HTMLInputElement && fields.current?.contains(el) ? apply(el) : 'unchanged'
+      return el ? apply(el) : 'unchanged'
     },
   }))
   function field(channel: Channel, label: string) {
-    const n = +value[channel].toFixed(5)
+    const n = displayed(channel)
     return <label>{label}
       <input type="number" step={channel.startsWith('s') ? 0.01 : 1} disabled={disabled}
         aria-label={label} data-channel={channel} key={n + ':' + disabled} defaultValue={n}

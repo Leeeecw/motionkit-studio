@@ -87,6 +87,101 @@ function idlePose({ project }: WriteRequest) {
   return sample(project, clipId, 12)
 }
 
+async function pressTimeline(host: HTMLElement, track: string, delta = 0) {
+  const lane = host.querySelector<HTMLDivElement>(track === 'ruler' ? '.ruler .lane' : `[data-track="${track}"] .lane`)!
+  const key = lane.querySelector<HTMLButtonElement>('.key-dot[data-frame="30"]')
+  const target = key ?? lane
+  const start = track === 'ruler' ? 13 : 30
+  const end = Number(host.querySelector('.readout')?.textContent?.match(/\/\s*(\d+)/)?.[1])
+  lane.getBoundingClientRect = () => ({ left: 0, width: end } as DOMRect)
+  const pointer = (type: string, clientX: number) => act(async () => {
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 2, clientX }))
+  })
+  await pointer('pointerdown', start)
+  // The browser moves focus after pointerdown, once its render has completed.
+  await act(async () => {
+    if (key) key.focus()
+    else (document.activeElement as HTMLElement).blur()
+  })
+  if (delta) await pointer('pointermove', start + delta)
+  await pointer('pointerup', start + delta)
+  if (key && !key.disabled) await act(async () => {
+    key.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+  })
+}
+
+function expectScaleAt12(request: WriteRequest) {
+  const idle = request.project.clips.find(clip => clip.name === '대기')!
+  // Sampling alone would also pass if the only key were on a later frame.
+  expect(idle.tracks['armB.sx']?.map(k => k.frame)).toEqual([12])
+  expect(idlePose(request).bones.armB.local.sx).toBe(1.2)
+}
+
+it.each(['ruler', 'armB.r', 'body.r'])('records focused scale at its original frame before pressing %s', async target => {
+  const { type, save, host, writes } = await armAt12()
+  await type('1.2', 'sx')
+  await pressTimeline(host, target)
+  expect(host.querySelector('.readout b')?.textContent).toBe(target === 'ruler' ? '13' : '30')
+  if (target !== 'ruler') {
+    expect(host.querySelector(`[data-track="${target}"] .key-dot[aria-pressed="true"]`)?.getAttribute('data-frame')).toBe('30')
+  }
+  await save()
+  expectScaleAt12(writes[0])
+  expect(writes[0].revision).toBe(1)
+})
+
+it.each(['armB.r', 'body.r'])('drags %s on the clip updated by the focused scale edit', async target => {
+  const { type, save, host, writes } = await armAt12()
+  await type('1.2', 'sx')
+  await pressTimeline(host, target, 2)
+  expect(host.querySelector('.readout b')?.textContent).toBe('32')
+  expect(host.querySelector(`[data-track="${target}"] [data-frame="32"]`)?.getAttribute('aria-pressed')).toBe('true')
+  await save()
+  expectScaleAt12(writes[0])
+  expect(writes[0].revision).toBe(2)
+})
+
+it('discards focused invalid scale after pressing the next frame on the ruler', async () => {
+  const { type, field, host, save, writes } = await armAt12()
+  await type('0', 'sx')
+  await pressTimeline(host, 'ruler')
+  expect(host.querySelector('.readout b')?.textContent).toBe('13')
+  await save()
+  expect.soft(field('sx').valueAsNumber).toBe(1)
+  expect.soft(field('sx').hasAttribute('aria-invalid')).toBe(false)
+  expect(writes.map(request => request.revision)).toEqual([0])
+})
+
+it.each(['ruler', 'body.r'])('stays at the draft bone and frame when pressing %s with auto-key off', async target => {
+  const { click, type, field, host, save, writes } = await armAt12()
+  await click('자동 키')
+  await type('1.2', 'sx')
+  await pressTimeline(host, target)
+  expect(host.querySelector('.readout b')?.textContent).toBe('12')
+  expect(host.querySelector<HTMLSelectElement>('[aria-label="애니메이션 뼈"]')?.value).toBe('armB')
+  expect(field('sx').valueAsNumber).toBe(1.2)
+  await save()
+  expect(writes).toHaveLength(0)
+  await click('키 기록')
+  await save()
+  expectScaleAt12(writes[0])
+})
+
+it('keeps tiny positive scale valid when untouched or restored with Escape', async () => {
+  const { type, press, field, writes } = await armAt12()
+  await type('0.000001', 'sx')
+  await press('Enter')
+  expect.soft(field('sx').valueAsNumber).toBe(0.000001)
+  await act(async () => field('sx').focus())
+  await press('KeyS')
+  await type('0', 'sx')
+  await press('Escape')
+  expect.soft(field('sx').valueAsNumber).toBe(0.000001)
+  await press('KeyS')
+  expect(writes.map(request => request.revision)).toEqual([1, 1])
+  expect(idlePose(writes[1]).bones.armB.local.sx).toBe(0.000001)
+})
+
 it.each([false, true])('saves the focused rotation once before choosing a path (Shift %s)', async shiftKey => {
   const { type, press, click, field, writes } = await armAt12()
   await type('-18')
