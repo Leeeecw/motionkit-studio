@@ -139,6 +139,26 @@ it('saves the focused value even when another edit already required a prompt', a
 })
 
 describe.each(['Ctrl+O', 'Open menu'])('%s', route => {
+  it('waits for the original save before reading the selected document', async () => {
+    const { menu, shortcut, type, name, delayWrite, writes, read } = await editorAt12()
+    const before = name()
+    await type('-35')
+    vi.mocked(message).mockResolvedValueOnce('저장')
+    await delayWrite(async () => {
+      if (route === 'Ctrl+O') await shortcut('KeyO')
+      else await menu('프로젝트 열기')
+      expectRotation(writes)
+      expect(name()).toBe(before)
+      expect(read).not.toHaveBeenCalled()
+    })
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(message).toHaveBeenCalledTimes(1)
+    expect(writes).toHaveLength(1)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(invoke).toHaveBeenCalledWith('read_project', { path: 'other.mks' })
+    expect(name()).toBe('다른 작업')
+  })
+
   it.each(['cancel picker', 'cancel prompt', 'fail read'])('retains the original on %s', async outcome => {
     const { host, menu, shortcut, type, writes, name, save, read } = await editorAt12()
     const before = name()
