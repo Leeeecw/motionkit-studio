@@ -53,7 +53,7 @@ export default function App() {
   const [pointerDrag, setPointerDrag] = useState(false)
   const pointers = useRef(new Set<number>())
   const fieldRef = useRef<TransformEditor>(null)
-  function prepareSave() {
+  function prepareDocumentAction() {
     if (composing) return false
     const result = fieldRef.current?.apply() ?? 'unchanged'
     return result === 'unchanged' || result === 'committed'
@@ -75,7 +75,7 @@ export default function App() {
     setOptions(defaults)
     setRange(undefined)
     setFrame(0)
-  }, manual ? 'pose' : pending ? 'rig' : undefined, blocked, prepareSave)
+  }, manual ? 'pose' : pending ? 'rig' : undefined, blocked, prepareDocumentAction)
   const { snapshot } = file
   const [history, setHistory] = useState(() => new History(snapshot))
   const [tool, setTool] = useState<Artwork['tool']>(null)
@@ -421,6 +421,7 @@ export default function App() {
       <button title="닫기" onClick={() => setArtError('')}><X /></button>
     </div>}
     {setup ? <RigPanel {...{snapshot,selected,slotId,select,view,pending,fieldRef}}
+      switching={file.switching}
       statusBar={comparison => <StatusBar file={file} clip={comparison ?? clip} zoom={zoom} />}
       edit={editRig} cancel={() => setPending(undefined)} apply={() => pending && applyRig(pending.next)}
       report={setArtError} /> : <>

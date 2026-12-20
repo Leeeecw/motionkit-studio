@@ -17,6 +17,7 @@ interface Props {
   select: (id: string, slotId?: string) => void
   view: StageView
   fieldRef: Ref<TransformEditor>
+  switching: boolean
   edit: (edit: RigEdit) => TransformResult
   pending?: RigPreview
   statusBar: (clip?: Clip) => ReactNode
@@ -27,7 +28,7 @@ interface Props {
 
 interface Comparison { pending?: RigPreview, clipId: string | null, frame: number, after: boolean }
 
-export function RigPanel({ snapshot, selected, slotId, select, view: stageView, fieldRef, edit, pending,
+export function RigPanel({ snapshot, selected, slotId, select, view: stageView, fieldRef, switching, edit, pending,
   statusBar, cancel, apply, report }: Props) {
   const [query, setQuery] = useState('')
   const [name, setName] = useState('')
@@ -127,7 +128,7 @@ export function RigPanel({ snapshot, selected, slotId, select, view: stageView, 
             <button aria-pressed={!pivot} onClick={() => { stageView.choose('select'); setPivot(false) }}><Move />변형</button>
             <button aria-pressed={pivot} onClick={() => { stageView.choose('select'); setPivot(true) }}><Crosshair />중심점</button>
           </div>
-          <TransformFields ref={fieldRef} key={selected + pivot} value={bone} pivot={pivot} disabled={bone.locked || blocked}
+          <TransformFields ref={fieldRef} key={selected + pivot} value={bone} pivot={pivot} disabled={bone.locked || blocked || switching}
             change={values => edit(change(values))} />
         </section>
       </>}

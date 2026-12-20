@@ -24,7 +24,7 @@ export function isTextInput(target: EventTarget | null) {
 }
 
 export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose' | 'rig', blocked = false,
-  prepareSave?: () => boolean) {
+  prepareDocumentAction: () => boolean = () => true) {
   const [doc, setDoc] = useState(() => documentFor(importLegacy(lumi)))
   const current = useRef(doc)
   const session = useRef(0)
@@ -97,7 +97,7 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose'
   function store(as = false) {
     if (installingRef.current || active.current === 'switch' || draft || copies.length || document.querySelector('dialog[open]')) return
     // The focused field can commit a revision or start a draft before React renders again.
-    if (prepareSave && !prepareSave()) return
+    if (!prepareDocumentAction()) return
     // Capture this edit now. A pending Save As may establish the destination.
     const requested = current.current
     return command(() => write(as, requested), 'save')
@@ -131,7 +131,9 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose'
     }, async () => { await write() })
   }
   function switchTo(kind: 'new' | 'example' | 'open' | Snapshot) {
-    if (installingRef.current) return
+    if (installingRef.current || active.current || draft) return
+    // Switching disables the field, so finish it before starting the command.
+    if (!prepareDocumentAction()) return
     return command(async () => {
       let path: string | null = null
       if (kind === 'open') {
@@ -155,7 +157,8 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose'
         next = kind === 'example' ? importLegacy(lumi)
           : {project: createProject(), assets: new Map(), masks: new Map()}
       }
-      if (previous !== current.current) throw new Error('편집 내용이 바뀌어 열기를 중단했습니다.')
+      // A rig comparison can start during a save or read without changing the revision.
+      if (previous !== current.current || draftRef.current) throw new Error('편집 내용이 바뀌어 열기를 중단했습니다.')
       session.current += 1
       update(documentFor(next, path && /\.mks$/i.test(path) ? path : null, typeof kind !== 'string'))
       onOpen(next)
@@ -163,6 +166,7 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose'
     })
   }
 
+  const prepareClose = useEffectEvent(prepareDocumentAction)
   const hasDraft = useEffectEvent(() => {
     if (!draft) return false
     setError(draft === 'pose' ? '임시 자세를 기록하거나 취소한 후 닫아 주세요.'
@@ -181,11 +185,11 @@ export function useDocument(onOpen: (snapshot: Snapshot) => void, draft?: 'pose'
     const app = getCurrentWindow()
     const listen = app.onCloseRequested(event => {
       if (installingRef.current) return
-      if (hasDraft()) {
+      if (active.current || hasDraft() || !prepareClose()) {
         event.preventDefault()
         return
       }
-      if (!active.current && !current.current.dirty) return
+      if (!current.current.dirty) return
       event.preventDefault()
       void command(async () => { if (await leave() && !hasDraft()) await app.destroy() })
     })

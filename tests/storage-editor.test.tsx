@@ -1,56 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
-import { createRoot } from 'react-dom/client'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import { save as choosePath } from '@tauri-apps/plugin-dialog'
-import App from '../src/App'
-import { sample } from '../src/animation/pose'
 import type { WriteRequest } from '../src/project/storage'
+import { idlePose, mountEditor, selectArmAt12 } from './storage-harness'
 
 vi.mock('../src/stage/Stage', () => ({ Stage: () => null }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => false }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn(async () => '편집.mks') }))
-
-async function mountEditor() {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  const host = document.createElement('div')
-  document.body.append(host)
-  const root = createRoot(host)
-  await act(async () => root.render(<App />))
-  const input = host.querySelector<HTMLInputElement>('[aria-label="프로젝트 이름"]')!
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-  const rename = (n: number) => act(async () => {
-    set.call(input, '작업 ' + n)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-  const save = (shiftKey = false) => act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS', ctrlKey: true, shiftKey }))
-  })
-  const field = (channel = 'r') => host.querySelector<HTMLInputElement>(`input[data-channel="${channel}"]`)!
-  const type = (value: string, channel = 'r') => act(async () => {
-    const el = field(channel)
-    el.focus()
-    set.call(el, value)
-    el.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-  const press = (code: string, options: KeyboardEventInit = {}) => act(async () => {
-    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', {
-      bubbles: true, cancelable: true, code, key: code, ctrlKey: code === 'KeyS', ...options,
-    }))
-  })
-  const click = (title: string) => act(async () => {
-    const button = host.querySelector<HTMLButtonElement>(`button[title^="${title}"]`)!
-    expect(button.disabled, title).toBe(false)
-    button.click()
-  })
-  async function dispose() {
-    await act(async () => root.unmount())
-    host.remove()
-    vi.unstubAllGlobals()
-  }
-  return { host, rename, save, dispose, field, type, press, click }
-}
 
 async function armAt12() {
   const editor = await mountEditor()
@@ -67,25 +25,27 @@ async function armAt12() {
     writes.push(request)
     return request.revision
   })
-  await act(async () => {
-    const bone = host.querySelector<HTMLSelectElement>('[aria-label="애니메이션 뼈"]')!
-    bone.value = 'armB'
-    bone.dispatchEvent(new Event('change', { bubbles: true }))
-    const lane = host.querySelector<HTMLDivElement>('.ruler .lane')!
-    const end = Number(host.querySelector('.readout')?.textContent?.match(/\/\s*(\d+)/)?.[1])
-    lane.getBoundingClientRect = () => ({ left: 0, width: end } as DOMRect)
-    for (const event of ['pointerdown', 'pointerup']) {
-      lane.dispatchEvent(new PointerEvent(event, { bubbles: true, pointerId: 1, clientX: 12 }))
-    }
-  })
-  expect(host.querySelector('.readout b')?.textContent).toBe('12')
+  await selectArmAt12(host)
   return { ...editor, writes }
 }
 
-function idlePose({ project }: WriteRequest) {
-  const clipId = project.clips.find(clip => clip.name === '대기')!.id
-  return sample(project, clipId, 12)
-}
+it('FIX-04 Ctrl+N 취소 후 마지막 회전값을 저장할 수 있다', async () => {
+  const { host, type, press, save, writes } = await armAt12()
+  await save()
+  expect(writes).toHaveLength(1)
+  const confirm = vi.fn(() => false)
+  vi.stubGlobal('confirm', confirm)
+  const name = () => host.querySelector<HTMLInputElement>('[aria-label="프로젝트 이름"]')!.value
+  const before = name()
+  await type('-35')
+  await press('KeyN', { ctrlKey: true })
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(name()).toBe(before)
+  expect(host.querySelector('.readout b')?.textContent).toBe('12')
+  expect(writes).toHaveLength(1)
+  await save()
+  expect(idlePose(writes.at(-1)!).bones.armB.local.r).toBeCloseTo(-35, 5)
+})
 
 async function pressTimeline(host: HTMLElement, track: string, delta = 0) {
   const lane = host.querySelector<HTMLDivElement>(track === 'ruler' ? '.ruler .lane' : `[data-track="${track}"] .lane`)!
@@ -351,16 +311,26 @@ it('does not commit partially composed text on blur to the save button', async (
   expect(writes[0].revision).toBe(0)
 })
 
-it('discards a rejected field when opening another document on the same bone', async () => {
-  const { type, press, field, click, writes, save } = await armAt12()
+it('blocks a rejected field until Escape before reopening the example on the same bone', async () => {
+  const { type, press, field, click, writes, save, name, rename } = await armAt12()
   await click('루미 예제 열기')
+  const example = name()
+  await rename(1)
+  await save()
   await type('0', 'sx')
   await press('KeyS')
-  expect(writes).toHaveLength(0)
   await click('루미 예제 열기')
-  await save()
+  expect(name()).toBe('작업 1')
+  expect(field('sx').validationMessage).toBeTruthy()
   expect(writes).toHaveLength(1)
+  await act(async () => field('sx').focus())
+  await press('Escape')
+  await click('루미 예제 열기')
+  expect(name()).toBe(example)
+  await save()
+  expect(writes).toHaveLength(2)
   expect(field('sx').valueAsNumber).toBe(1)
+  expect(idlePose(writes[1]).bones.head.local.sx).toBe(1)
 })
 
 it.each(['frame', 'clip'])('discards invalid scale when switching to another %s with the same scale', async target => {
